@@ -8,6 +8,7 @@ from django.contrib import messages
 from django.core.cache import cache
 from .models import Location, ContactMessage, NewsletterSubscriber
 from .forms import ContactForm, NewsletterForm
+from .notifications import notify_contact_message
 from products.models import Brand, ExclusiveBrand
 
 class HomeView(TemplateView):
@@ -201,7 +202,8 @@ def contact_view(request):
             remote_ip=request.META.get('REMOTE_ADDR'),
         )
         if form.is_valid():
-            form.save()
+            message = form.save()
+            notify_contact_message(message)
             messages.success(request, 'Thank you! We will respond to your message shortly.')
             return redirect('core:home')
     else:

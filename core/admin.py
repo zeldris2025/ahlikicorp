@@ -1,6 +1,10 @@
+from django import forms
 from django.conf import settings
 from django.contrib import admin
-from .models import Location, ContactMessage, NewsletterSubscriber
+from django.core.validators import validate_email
+from django.shortcuts import redirect
+from django.urls import reverse
+from .models import Location, ContactMessage, NewsletterSubscriber, NotificationSettings
 
 @admin.register(Location)
 class LocationAdmin(admin.ModelAdmin):
@@ -66,3 +70,68 @@ class NewsletterSubscriberAdmin(admin.ModelAdmin):
     def mark_inactive(self, request, queryset):
         queryset.update(is_active=False)
     mark_inactive.short_description = 'Mark selected as inactive'
+
+
+class NotificationSettingsForm(forms.ModelForm):
+    class Meta:
+        model = NotificationSettings
+        fields = ('contact_recipients', 'quote_recipients')
+        widgets = {
+            'contact_recipients': forms.Textarea(attrs={'rows': 4, 'cols': 50, 'placeholder': 'info@ahliki.com'}),
+            'quote_recipients': forms.Textarea(attrs={'rows': 4, 'cols': 50, 'placeholder': 'sales@ahliki.com'}),
+        }
+
+    def _clean_list(self, field):
+        addresses = NotificationSettings.split(self.cleaned_data.get(field))
+        bad = []
+        for address in addresses:
+            try:
+                validate_email(address)
+            except forms.ValidationError:
+                bad.append(address)
+        if bad:
+            raise forms.ValidationError('Not a valid email address: ' + ', '.join(bad))
+        return '\n'.join(addresses)
+
+    def clean_contact_recipients(self):
+        return self._clean_list('contact_recipients')
+
+    def clean_quote_recipients(self):
+        return self._clean_list('quote_recipients')
+
+
+@admin.register(NotificationSettings)
+class NotificationSettingsAdmin(admin.ModelAdmin):
+    """A single settings page rather than a list of records."""
+
+    form = NotificationSettingsForm
+    readonly_fields = ('updated_at',)
+
+    def get_fieldsets(self, request, obj=None):
+        fallback_quote = getattr(settings, 'QUOTE_NOTIFICATION_EMAIL', '') or 'nobody'
+        fallback_contact = getattr(settings, 'CONTACT_NOTIFICATION_EMAIL', '') or fallback_quote
+        return (
+            ('Get in Touch form', {
+                'fields': ('contact_recipients',),
+                'description': f'Messages from the Contact page. While this is empty they go to {fallback_contact}.',
+            }),
+            ('Request a Quote', {
+                'fields': ('quote_recipients',),
+                'description': (
+                    'New quote requests from the quote assistant and the quote basket. '
+                    f'While this is empty they go to {fallback_quote}.'
+                ),
+            }),
+            (None, {'fields': ('updated_at',)}),
+        )
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    def changelist_view(self, request, extra_context=None):
+        if not NotificationSettings.objects.filter(pk=1).exists():
+            NotificationSettings(pk=1).save()
+        return redirect(reverse('admin:core_notificationsettings_change', args=[1]))

@@ -51,3 +51,55 @@ class ContactMessage(models.Model):
 
 	class Meta:
 		ordering = ('-created_at',)
+
+
+class NotificationSettings(models.Model):
+	"""Who receives the website's alert emails. There is only ever one row."""
+
+	contact_recipients = models.TextField(
+		'Get in Touch recipients',
+		blank=True,
+		help_text='One email address per line. Each new Get in Touch message is sent to all of them.',
+	)
+	quote_recipients = models.TextField(
+		'Request a Quote recipients',
+		blank=True,
+		help_text='One email address per line. Each new quote request is sent to all of them.',
+	)
+	updated_at = models.DateTimeField(auto_now=True)
+
+	CACHE_KEY = 'notification_settings'
+
+	class Meta:
+		verbose_name = 'email recipients'
+		verbose_name_plural = 'email recipients'
+
+	def __str__(self):
+		return 'Email recipients'
+
+	@staticmethod
+	def split(value):
+		"""Addresses from a field, accepting lines, commas or semicolons."""
+		parts = (value or '').replace(';', '\n').replace(',', '\n').splitlines()
+		seen, result = set(), []
+		for part in parts:
+			address = part.strip()
+			if address and address.lower() not in seen:
+				seen.add(address.lower())
+				result.append(address)
+		return result
+
+	def save(self, *args, **kwargs):
+		self.pk = 1
+		super().save(*args, **kwargs)
+		from django.core.cache import cache
+		cache.delete(self.CACHE_KEY)
+
+	@classmethod
+	def load(cls):
+		from django.core.cache import cache
+		obj = cache.get(cls.CACHE_KEY)
+		if obj is None:
+			obj = cls.objects.filter(pk=1).first() or cls(pk=1)
+			cache.set(cls.CACHE_KEY, obj, 3600)
+		return obj

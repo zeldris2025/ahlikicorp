@@ -251,6 +251,9 @@ EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD', '')
 DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'Ah Liki Quotes <quotes@ahliki.com>')
 QUOTE_NOTIFICATION_EMAIL = os.getenv('QUOTE_NOTIFICATION_EMAIL', 'sales@ahliki.com')
+# Get in Touch messages; falls back to QUOTE_NOTIFICATION_EMAIL. Both are only
+# used while the lists under Admin > Email recipients are empty.
+CONTACT_NOTIFICATION_EMAIL = os.getenv('CONTACT_NOTIFICATION_EMAIL', '')
 
 # Microsoft 365 via the Graph API (EMAIL_BACKEND=core.graph_email.GraphEmailBackend).
 # GRAPH_SENDER is the mailbox mail is sent from; blank uses DEFAULT_FROM_EMAIL's address.

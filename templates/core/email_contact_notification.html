@@ -1,0 +1,14 @@
+{% extends 'quotes/email_base.html' %}
+{% block strapline %}Internal Notification{% endblock %}
+{% block body %}
+  <p style="margin:0 0 14px;font-size:16px;font-weight:bold;color:#04212a;">New Get in Touch message</p>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:16px;">
+    <tr><td style="padding:3px 0;font-size:13px;color:#475569;" width="110">Name</td><td style="padding:3px 0;font-size:13px;">{{ msg.name }}</td></tr>
+    <tr><td style="padding:3px 0;font-size:13px;color:#475569;">Email</td><td style="padding:3px 0;font-size:13px;">{{ msg.email }}</td></tr>
+    {% if msg.phone %}<tr><td style="padding:3px 0;font-size:13px;color:#475569;">Phone</td><td style="padding:3px 0;font-size:13px;">{{ msg.phone }}</td></tr>{% endif %}
+    <tr><td style="padding:3px 0;font-size:13px;color:#475569;">Subject</td><td style="padding:3px 0;font-size:13px;">{{ msg.subject }}</td></tr>
+    <tr><td style="padding:3px 0;font-size:13px;color:#475569;">Received</td><td style="padding:3px 0;font-size:13px;">{{ msg.created_at }}</td></tr>
+  </table>
+  <p style="margin:0;font-size:13px;line-height:1.7;">{{ msg.message|linebreaksbr }}</p>
+  <p style="margin:20px 0 0;font-size:13px;color:#64748b;">Reply to this email to answer {{ msg.name }} directly.</p>
+{% endblock %}

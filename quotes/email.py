@@ -12,6 +12,8 @@ from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 from django.utils.html import strip_tags
 
+from core.notifications import quote_recipients
+
 from .pdf import generate_quote_pdf
 
 logger = logging.getLogger('quotes')
@@ -82,5 +84,5 @@ def notify_finance_team(quote):
         subject=f'New quote request — {quote.reference}',
         template='quotes/email_finance_notification.html',
         context={'quote': quote},
-        to=getattr(settings, 'QUOTE_NOTIFICATION_EMAIL', ''),
+        to=quote_recipients(),
     )
