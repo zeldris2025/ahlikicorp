@@ -104,6 +104,14 @@ class Product(models.Model):
 	is_active = models.BooleanField(default=True)
 	stock_quantity = models.PositiveIntegerField(default=0)
 	cost_price = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+	price = models.DecimalField(
+		max_digits=12, decimal_places=2, null=True, blank=True,
+		help_text='Selling price. Kept up to date from LS Central for synced products.',
+	)
+	ls_synced_at = models.DateTimeField(
+		null=True, blank=True, editable=False,
+		help_text='When this product was last updated from LS Central. Blank for products added here.',
+	)
 	created_at = models.DateTimeField(auto_now_add=True)
 	updated_at = models.DateTimeField(auto_now=True)
 

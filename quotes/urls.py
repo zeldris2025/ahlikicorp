@@ -15,6 +15,7 @@ urlpatterns = [
 
     # The floating "Request a quote" widget, open to any visitor.
     path('request/', quick_request.quick_request, name='quick_request'),
+    path('request/products/', quick_request.product_suggest, name='product_suggest'),
     path('create/', views.QuoteCreateView.as_view(), name='create'),
     path('<int:pk>/confirmation/', views.QuoteConfirmationView.as_view(), name='confirmation'),
     path('', views.QuoteListView.as_view(), name='finance_dashboard'),

@@ -1,0 +1,49 @@
+{% extends "admin/change_list.html" %}
+
+{% block extrahead %}
+  {{ block.super }}
+  {# The sync runs by itself; reload every minute so this page keeps up. #}
+  <meta http-equiv="refresh" content="60">
+{% endblock %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <style>
+    /* The admin styles toolbar links only; make the button look like one. */
+    .object-tools .ls-sync-now {
+      display: block; float: left; padding: 3px 12px; border: 0; border-radius: 15px; cursor: pointer;
+      background: var(--object-tools-bg); color: var(--object-tools-fg);
+      font-family: inherit; font-weight: 400; font-size: 0.6875rem; line-height: 1rem;
+      text-transform: uppercase; letter-spacing: 0.5px;
+    }
+    .object-tools .ls-sync-now:hover, .object-tools .ls-sync-now:focus { background-color: var(--object-tools-hover-bg); }
+    .object-tools .ls-sync-now:disabled { opacity: .6; cursor: wait; }
+    .ls-status { padding: 12px 16px; margin-bottom: 16px; border-left: 4px solid var(--message-success-bg, #dfd); background: var(--darkened-bg); }
+    .ls-status.off { border-left-color: var(--message-warning-bg, #ffc); }
+    .ls-status p { margin: 0 0 4px; padding: 0; }
+    .ls-status .ls-next { font-weight: 600; }
+    .ls-status .ls-hint { color: var(--body-quiet-color); font-size: 0.75rem; margin: 6px 0 0; }
+  </style>
+{% endblock %}
+
+{% block content %}
+  <div class="ls-status{% if not sync_status.on %} off{% endif %}">
+    <p class="ls-next">{{ sync_status.next }}</p>
+    <p>{{ sync_status.stage }}</p>
+    <p>Schedule: {{ sync_status.schedule }}.</p>
+    <p class="ls-hint">This page refreshes every minute. The button pulls one extra batch straight away.</p>
+  </div>
+  {{ block.super }}
+{% endblock %}
+
+{% block object-tools-items %}
+  <li>
+    {# One batch per click, the same size as each scheduled pull. Takes a few seconds. #}
+    <form method="post" action="{% url 'admin:lscentral_syncstate_sync_now' %}"
+          onsubmit="var b = this.querySelector('button'); b.disabled = true; b.textContent = 'Syncing…';">
+      {% csrf_token %}
+      <button type="submit" class="ls-sync-now">Sync {{ batch_size }} now</button>
+    </form>
+  </li>
+  {{ block.super }}
+{% endblock %}

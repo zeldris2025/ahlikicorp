@@ -1,9 +1,11 @@
 {% comment %}Line items for quote emails. show_pricing is only true once
-Finance has priced the quote; customers never see cost data.{% endcomment %}
+Finance has priced the quote; customers never see cost data. show_codes adds
+the product code column, for the internal Finance email only: customers see
+product names, never codes.{% endcomment %}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:8px 0 4px;">
   <tr style="background:#f1f5f7;">
     <th align="left"  style="padding:8px 10px;font-size:12px;color:#475569;border-bottom:1px solid #e2e8f0;">Product</th>
-    <th align="left"  style="padding:8px 10px;font-size:12px;color:#475569;border-bottom:1px solid #e2e8f0;">SKU</th>
+    {% if show_codes %}<th align="left"  style="padding:8px 10px;font-size:12px;color:#475569;border-bottom:1px solid #e2e8f0;">Code</th>{% endif %}
     <th align="right" style="padding:8px 10px;font-size:12px;color:#475569;border-bottom:1px solid #e2e8f0;">Qty</th>
     {% if show_pricing %}
       <th align="right" style="padding:8px 10px;font-size:12px;color:#475569;border-bottom:1px solid #e2e8f0;">Unit</th>
@@ -13,7 +15,7 @@ Finance has priced the quote; customers never see cost data.{% endcomment %}
   {% for item in quote.items.all %}
     <tr>
       <td style="padding:9px 10px;font-size:13px;border-bottom:1px solid #eef2f5;">{{ item.product.name }}</td>
-      <td style="padding:9px 10px;font-size:13px;color:#64748b;border-bottom:1px solid #eef2f5;">{{ item.product.sku }}</td>
+      {% if show_codes %}<td style="padding:9px 10px;font-size:13px;color:#64748b;border-bottom:1px solid #eef2f5;">{{ item.product.sku }}</td>{% endif %}
       <td align="right" style="padding:9px 10px;font-size:13px;border-bottom:1px solid #eef2f5;">{{ item.quantity }}</td>
       {% if show_pricing %}
         <td align="right" style="padding:9px 10px;font-size:13px;border-bottom:1px solid #eef2f5;">{% if item.unit_price %}${{ item.unit_price }}{% else %}&mdash;{% endif %}</td>
@@ -21,6 +23,6 @@ Finance has priced the quote; customers never see cost data.{% endcomment %}
       {% endif %}
     </tr>
   {% empty %}
-    <tr><td colspan="{% if show_pricing %}5{% else %}3{% endif %}" style="padding:12px 10px;font-size:13px;color:#64748b;">No items listed.</td></tr>
+    <tr><td colspan="{% if show_pricing %}{% if show_codes %}5{% else %}4{% endif %}{% elif show_codes %}3{% else %}2{% endif %}" style="padding:12px 10px;font-size:13px;color:#64748b;">No items listed.</td></tr>
   {% endfor %}
 </table>

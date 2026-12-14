@@ -51,10 +51,7 @@
             <ul class="divide-y divide-gray-200 mb-5">
                 {% for line in basket_items %}
                     <li class="py-3 flex justify-between gap-3 text-sm">
-                        <span>
-                            <span class="font-semibold block">{{ line.product.name }}</span>
-                            <span class="text-gray-500 text-xs">{{ line.product.sku }}</span>
-                        </span>
+                        <span class="font-semibold">{{ line.product.name }}</span>
                         <span class="text-gray-600 whitespace-nowrap">x {{ line.quantity }}</span>
                     </li>
                 {% endfor %}

@@ -1,6 +1,9 @@
 {% comment %}
 Floating "Request a quote" widget. Two short steps (what you need, then who
-you are) posted as JSON to quotes:quick_request. Reuses the .assistant
+you are) posted as JSON to quotes:quick_request. While an item is typed,
+quotes:product_suggest offers matching products by name; a picked one is
+sent with its id, so the quote reaches Finance with the product code and
+name. Customers only ever see names. Reuses the .assistant
 styles from base.html; the live chat version is parked in assistant.html.
 {% endcomment %}
 {% load static %}
@@ -17,6 +20,19 @@ styles from base.html; the live chat version is parked in assistant.html.
         font: inherit; font-size: .875rem; background: #fff; outline: none;
     }
     .qa-row input[type="text"]:focus { border-color: #1E88E5; box-shadow: 0 0 0 3px rgba(30,136,229,.12); }
+    .qa-item { display: flex; flex-direction: column; gap: .25rem; }
+    .qa-field { position: relative; flex: 1; min-width: 0; display: flex; }
+    .qa-suggest {
+        position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 5;
+        margin: 0; padding: .3rem; list-style: none; max-height: 15rem; overflow-y: auto;
+        background: #fff; border: 1px solid #dbe4e8; border-radius: .6rem;
+        box-shadow: 0 10px 25px rgba(15,23,42,.12);
+    }
+    .qa-suggest li { padding: .45rem .55rem; border-radius: .45rem; cursor: pointer; }
+    .qa-suggest li.is-active { background: #E3F2FD; }
+    .qa-suggest-name { font-size: .84rem; font-weight: 600; color: #0f172a; line-height: 1.3; }
+    .qa-suggest-empty { padding: .45rem .55rem; font-size: .76rem; color: #64748b; }
+    .qa-suggest-more { padding: .4rem .55rem .2rem; font-size: .72rem; color: #64748b; border-top: 1px solid #eef2f5; margin-top: .2rem; }
     .qa-qty { display: flex; align-items: center; border: 1px solid #dbe4e8; border-radius: .6rem; background: #fff; overflow: hidden; flex: none; }
     .qa-qty button { width: 1.8rem; height: 2.3rem; border: 0; background: none; color: #1E88E5; font-size: 1.05rem; font-weight: 700; cursor: pointer; }
     .qa-qty button:hover { background: #E3F2FD; }
@@ -97,13 +113,40 @@ styles from base.html; the live chat version is parked in assistant.html.
         <!-- Step 1: what do you need? -->
         <form class="assistant-form" x-show="step === 1" @submit.prevent="toDetails()" novalidate>
             <p class="qa-title">What would you like a price for?</p>
-            <p class="qa-sub">Add each item and how many you need.</p>
+            <p class="qa-sub">Start typing a product name and pick it from the list.</p>
 
             <template x-for="(row, i) in items" :key="row.id">
+                <div class="qa-item">
                 <div class="qa-row">
-                    <input type="text" x-model="row.item" maxlength="200"
-                           :placeholder="i === 0 ? 'e.g. Rice 25kg bag' : 'Another item'"
-                           :aria-label="'Item ' + (i + 1)" :id="'qa-item-' + row.id">
+                    <div class="qa-field">
+                        <input type="text" x-model="row.item" maxlength="200" autocomplete="off"
+                               :placeholder="i === 0 ? 'e.g. Rice 25kg bag' : 'Another item'"
+                               :aria-label="'Item ' + (i + 1)" :id="'qa-item-' + row.id"
+                               role="combobox" aria-autocomplete="list" :aria-controls="'qa-list-' + row.id"
+                               :aria-expanded="row.open ? 'true' : 'false'"
+                               :aria-activedescendant="row.open && row.active >= 0 ? 'qa-opt-' + row.id + '-' + row.active : ''"
+                               @input="lookup(row)" @focus="row.open = row.suggestions.length > 0"
+                               @blur="row.open = false"
+                               @keydown.down.prevent="move(row, 1)" @keydown.up.prevent="move(row, -1)"
+                               @keydown.enter="choose($event, row)"
+                               @keydown.escape="closeList($event, row)">
+                        <ul class="qa-suggest" role="listbox" :id="'qa-list-' + row.id"
+                            x-show="row.open && (row.suggestions.length || row.searched)">
+                            <template x-for="(p, j) in row.suggestions" :key="p.id">
+                                <li role="option" :id="'qa-opt-' + row.id + '-' + j"
+                                    :aria-selected="j === row.active ? 'true' : 'false'"
+                                    :class="j === row.active ? 'is-active' : ''"
+                                    @mousedown.prevent="pick(row, p)" @mouseenter="row.active = j">
+                                    <span class="qa-suggest-name" x-text="p.name"></span>
+                                </li>
+                            </template>
+                            <li class="qa-suggest-empty" x-show="!row.suggestions.length" role="presentation">
+                                No match in our list. We will still price what you type.
+                            </li>
+                            <li class="qa-suggest-more" x-show="row.total > row.suggestions.length" role="presentation"
+                                x-text="'Showing ' + row.suggestions.length + ' of ' + row.total + ' — keep typing to narrow it down'"></li>
+                        </ul>
+                    </div>
                     <div class="qa-qty">
                         <button type="button" @click="row.qty = Math.max(1, (parseInt(row.qty) || 1) - 1)" aria-label="Fewer">&minus;</button>
                         <input type="number" min="1" max="100000" inputmode="numeric" x-model.number="row.qty" :aria-label="'Quantity for item ' + (i + 1)">
@@ -112,6 +155,7 @@ styles from base.html; the live chat version is parked in assistant.html.
                     <button type="button" class="qa-remove" @click="removeRow(i)" x-show="items.length > 1" :aria-label="'Remove item ' + (i + 1)">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="6" y1="6" x2="18" y2="18"></line><line x1="18" y1="6" x2="6" y2="18"></line></svg>
                     </button>
+                </div>
                 </div>
             </template>
 
@@ -190,14 +234,26 @@ document.addEventListener('alpine:init', () => {
         busy: false,
         reference: '',
         nextId: 2,
-        items: [{ id: 1, item: '', qty: 1 }],
+        items: [],
         form: { name: '', phone: '', email: '', company: '', website: '' },
         errors: {},
         // Contact details are remembered in this browser only, so a repeat
         // customer does not retype them.
         storageKey: 'ahliki-quote-contact',
 
+        suggestUrl: '{% url "quotes:product_suggest" %}',
+
+        newRow() {
+            // product is set when a suggestion is picked; typing
+            // anything else afterwards clears them again.
+            return {
+                id: this.nextId++, item: '', qty: 1, product: null, pickedName: '',
+                suggestions: [], total: 0, searched: false, open: false, active: -1, seq: 0, timer: null,
+            };
+        },
+
         init() {
+            this.items = [this.newRow()];
             try {
                 const saved = JSON.parse(localStorage.getItem(this.storageKey) || '{}');
                 ['name', 'phone', 'email', 'company'].forEach((k) => { if (saved[k]) this.form[k] = saved[k]; });
@@ -214,9 +270,64 @@ document.addEventListener('alpine:init', () => {
         },
 
         addRow() {
-            const id = this.nextId++;
-            this.items.push({ id, item: '', qty: 1 });
-            this.focusRow(id);
+            const row = this.newRow();
+            this.items.push(row);
+            this.focusRow(row.id);
+        },
+
+        lookup(row) {
+            if (row.product && row.item !== row.pickedName) row.product = null;
+            clearTimeout(row.timer);
+            const q = row.item.trim();
+            if (q.length < 2) {
+                row.seq++;
+                row.suggestions = []; row.searched = false; row.open = false; row.active = -1;
+                return;
+            }
+            // Wait for a short pause in typing, and ignore answers that come
+            // back after a newer search was sent.
+            row.timer = setTimeout(async () => {
+                const seq = ++row.seq;
+                try {
+                    const res = await fetch(this.suggestUrl + '?q=' + encodeURIComponent(q));
+                    const data = await res.json();
+                    if (seq !== row.seq) return;
+                    row.suggestions = data.items || [];
+                    row.total = data.total || row.suggestions.length;
+                    row.searched = true;
+                    row.active = row.suggestions.length ? 0 : -1;
+                    row.open = document.activeElement && document.activeElement.id === 'qa-item-' + row.id;
+                } catch (e) { /* suggestions are a convenience; typing still works */ }
+            }, 200);
+        },
+
+        move(row, step) {
+            if (!row.suggestions.length) return;
+            if (!row.open) { row.open = true; return; }
+            const n = row.suggestions.length;
+            row.active = (row.active + step + n) % n;
+        },
+
+        choose(event, row) {
+            if (!row.open || row.active < 0 || !row.suggestions[row.active]) return;
+            event.preventDefault();
+            this.pick(row, row.suggestions[row.active]);
+        },
+
+        // Escape closes the list first; a second Escape closes the panel.
+        closeList(event, row) {
+            if (!row.open) return;
+            row.open = false;
+            event.stopPropagation();
+        },
+
+        pick(row, p) {
+            clearTimeout(row.timer);
+            row.seq++;
+            row.item = p.name;
+            row.pickedName = p.name;
+            row.product = p.id;
+            row.open = false;
         },
 
         removeRow(i) { this.items.splice(i, 1); },
@@ -224,7 +335,7 @@ document.addEventListener('alpine:init', () => {
         filledItems() {
             return this.items
                 .filter((r) => r.item.trim())
-                .map((r) => ({ item: r.item.trim(), qty: Math.max(1, parseInt(r.qty) || 1) }));
+                .map((r) => ({ item: r.item.trim(), qty: Math.max(1, parseInt(r.qty) || 1), product: r.product }));
         },
 
         toDetails() {
@@ -316,7 +427,7 @@ document.addEventListener('alpine:init', () => {
         },
 
         reset() {
-            this.items = [{ id: this.nextId++, item: '', qty: 1 }];
+            this.items = [this.newRow()];
             this.errors = {};
             this.reference = '';
             this.step = 1;

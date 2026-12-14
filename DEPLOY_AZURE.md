@@ -64,6 +64,31 @@ rm media.zip
 
 Then restart the app in the Portal.
 
+## Product sync from LS Central
+
+The website runs the sync by itself when `LS_CENTRAL_ENABLED=true`; there is
+nothing else to start. It pulls 200 products, with their prices from the `SET` price list, every
+10 minutes. The first import runs around the clock until every product is in
+(about 4,500, roughly 4 hours); after that it runs only between 19:00 and
+midnight (Samoa time), once a night, refreshing every name and price.
+
+1. **Configuration → General settings → Always On = On.** Without it Azure
+   puts the app to sleep after about 20 idle minutes, and the sync sleeps with
+   it. (Always On needs the Basic plan or higher.)
+2. **Configuration → Application settings**, add the `LS_CENTRAL_*` settings
+   from `.env.example` (tenant, environment, company name, client id and secret,
+   price list).
+   Leave `LS_CENTRAL_ENABLED` off for now.
+3. **Test the connection** from the SSH console (Development Tools → SSH):
+   `cd /home/site/wwwroot && python manage.py sync_ls_central --check`
+   (if it says Django is not installed, run `source antenv/bin/activate` first).
+4. Set `LS_CENTRAL_ENABLED=true`. Saving restarts the app and the sync starts.
+
+Progress shows in **Admin → LS Central sync status**, and each batch is
+written to the Log stream as a `[ls-central]` line. The status page also
+says when the next batch is due. Running more than one instance is safe: they
+share one schedule, so it is still one batch every 10 minutes.
+
 ## Scaling up later
 
 SQLite is fine for a modest site, but it runs with one Gunicorn worker on

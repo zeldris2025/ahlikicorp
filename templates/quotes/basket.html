@@ -15,7 +15,6 @@
                     <thead class="bg-gray-50 text-xs uppercase tracking-wide text-gray-500">
                         <tr>
                             <th class="px-5 py-3">Product</th>
-                            <th class="px-5 py-3">SKU</th>
                             <th class="px-5 py-3 w-40">Quantity</th>
                             <th class="px-5 py-3 w-20"></th>
                         </tr>
@@ -36,7 +35,6 @@
                                         </div>
                                     </div>
                                 </td>
-                                <td class="px-5 py-4 text-sm text-gray-600">{{ line.product.sku }}</td>
                                 <td class="px-5 py-4">
                                     <form method="post" action="{% url 'quotes:basket_update' line.product.pk %}" class="flex gap-2">
                                         {% csrf_token %}

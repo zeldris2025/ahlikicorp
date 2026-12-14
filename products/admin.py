@@ -118,8 +118,8 @@ class CategoryAdmin(admin.ModelAdmin):
 
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
-    list_display = ('name', 'sku', 'brand', 'category', 'cost_price', 'is_exclusive', 'is_active', 'stock_quantity')
-    list_filter = ('brand', 'category', 'is_exclusive', 'is_active', 'created_at')
+    list_display = ('name', 'sku', 'brand', 'category', 'price', 'cost_price', 'is_exclusive', 'is_active', 'stock_quantity', 'ls_synced_at')
+    list_filter = ('brand', 'category', 'is_exclusive', 'is_active', 'created_at', 'ls_synced_at')
     search_fields = ('name', 'sku', 'description')
     prepopulated_fields = {'slug': ('name',)}
     inlines = [ProductImageInline]

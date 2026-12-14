@@ -1,27 +1,34 @@
 """Quote requests from the floating "Request a quote" widget.
 
-Open to any visitor, unlike the basket checkout, and the items are typed in
-freely rather than picked from the catalogue. They are written into the
-quote's notes, since a QuoteItem must point at a Product; Finance turns them
-into priced lines with the existing Add items page.
+Open to any visitor, unlike the basket checkout. As the visitor types an
+item, product_suggest offers matching products from the catalogue (kept in
+step with LS Central). A picked product becomes a QuoteItem, so its code and
+name reach Finance ready to price. Anything typed freely that matches no
+product goes into the quote's notes instead, since a QuoteItem must point at
+a Product; Finance turns those into lines with the existing Add items page.
 """
 
 import json
+import re
 
 from django import forms
 from django.core.cache import cache
+from django.db.models import Case, IntegerField, Value, When
 from django.http import JsonResponse
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from core.captcha import verify_recaptcha
 
 from .email import notify_finance_team, send_quote_confirmation_email
-from .models import Quote
+from products.models import Product
+
+from .models import Quote, QuoteItem
 
 MAX_ITEMS = 30
 # Requests allowed from one address per hour, to keep scripted spam out of
 # the Finance inbox.
 HOURLY_LIMIT = 5
+SUGGESTIONS = 20
 
 
 class QuickQuoteForm(forms.Form):
@@ -34,7 +41,7 @@ class QuickQuoteForm(forms.Form):
 
 
 def _clean_items(raw):
-    """Return [(description, quantity)], skipping blank rows."""
+    """Return [(description, quantity, product id or None)], skipping blank rows."""
     items = []
     for row in raw if isinstance(raw, list) else []:
         if not isinstance(row, dict):
@@ -46,8 +53,39 @@ def _clean_items(raw):
             quantity = int(row.get('qty') or 1)
         except (TypeError, ValueError):
             quantity = 1
-        items.append((description, min(max(quantity, 1), 100000)))
+        try:
+            product_id = int(row.get('product') or 0) or None
+        except (TypeError, ValueError):
+            product_id = None
+        items.append((description, min(max(quantity, 1), 100000), product_id))
     return items[:MAX_ITEMS]
+
+
+@require_GET
+def product_suggest(request):
+    """Products matching what the visitor has typed, for the widget's autofill.
+
+    Every typed word must appear somewhere in the name, so "chicken" finds
+    "Chicken Breasts" and "*New Chicken Leg" alike. Names where the text
+    starts a word rank above names that only contain it mid-word, then
+    alphabetical. Only the id and name are sent: product codes and prices
+    stay internal. The id ties the picked product to the quote, which is how
+    Finance gets the code.
+    """
+    q = (request.GET.get('q') or '').strip()[:100]
+    if len(q) < 2:
+        return JsonResponse({'items': []})
+    qs = Product.objects.filter(is_active=True)
+    for word in q.split()[:5]:
+        qs = qs.filter(name__icontains=word)
+    total = qs.count()
+    word_start = r'(^|[^a-z0-9])' + re.escape(q.split()[0].lower())
+    qs = qs.annotate(rank=Case(
+        When(name__iregex=word_start, then=Value(0)),
+        default=Value(1),
+        output_field=IntegerField(),
+    )).order_by('rank', 'name').values('id', 'name')[:SUGGESTIONS]
+    return JsonResponse({'items': [{'id': p['id'], 'name': p['name']} for p in qs], 'total': total})
 
 
 def _client_ip(request):
@@ -92,8 +130,22 @@ def quick_request(request):
         )
     cache.set(throttle_key, count + 1, 3600)
 
-    lines = '\n'.join(f'- {qty} x {description}' for description, qty in items)
-    notes = f'Items requested:\n{lines}'
+    # Picked products become priced-ready lines; the same product picked
+    # twice is one line with the quantities added together.
+    products = Product.objects.in_bulk([pid for _, _, pid in items if pid])
+    picked, typed = {}, []
+    for description, qty, pid in items:
+        product = products.get(pid)
+        if product and product.is_active:
+            picked[product] = picked.get(product, 0) + qty
+        else:
+            typed.append((description, qty))
+
+    notes = ''
+    if typed:
+        lines = '\n'.join(f'- {qty} x {description}' for description, qty in typed)
+        heading = 'Other items requested' if picked else 'Items requested'
+        notes = f'{heading}:\n{lines}'
 
     quote = Quote.objects.create(
         customer=request.user if request.user.is_authenticated else None,
@@ -102,6 +154,9 @@ def quick_request(request):
         email=data['email'],
         phone=data['phone'],
         notes=notes,
+    )
+    QuoteItem.objects.bulk_create(
+        QuoteItem(quote=quote, product=product, quantity=qty) for product, qty in picked.items()
     )
     send_quote_confirmation_email(quote)
     notify_finance_team(quote)

@@ -122,6 +122,7 @@ INSTALLED_APPS = [
     'products',
     'quotes',
     'chat',
+    'lscentral',
 ]
 
 MIDDLEWARE = [
@@ -178,6 +179,12 @@ DATABASES = {
         conn_health_checks=True,
     )
 }
+
+# With SQLite the LS Central sync (a separate process, see startup.sh) and the
+# website write to the same file. Wait up to 20 seconds for the other one to
+# finish instead of failing with "database is locked" after the default 5.
+if DATABASES['default'].get('ENGINE') == 'django.db.backends.sqlite3':
+    DATABASES['default'].setdefault('OPTIONS', {})['timeout'] = 20
 
 
 # Password validation
@@ -261,6 +268,40 @@ GRAPH_TENANT_ID = os.getenv('GRAPH_TENANT_ID', '')
 GRAPH_CLIENT_ID = os.getenv('GRAPH_CLIENT_ID', '')
 GRAPH_CLIENT_SECRET = os.getenv('GRAPH_CLIENT_SECRET', '')
 GRAPH_SENDER = os.getenv('GRAPH_SENDER', '')
+
+# Product sync from LS Central, see lscentral/. Products come over in batches
+# of LS_CENTRAL_BATCH_SIZE, one batch every LS_CENTRAL_INTERVAL_MINUTES, only
+# between LS_CENTRAL_WINDOW_START and LS_CENTRAL_WINDOW_END (site time,
+# TIME_ZONE) so the sync never competes with the working day. The first pass
+# brings every product in; after that one pass a night refreshes names and
+# prices.
+LS_CENTRAL_ENABLED = os.getenv('LS_CENTRAL_ENABLED', 'False').lower() == 'true'
+# 'oauth' (SaaS: an Entra ID app added in LS Central) or 'basic' (on-premises:
+# user + web service key, with LS_CENTRAL_BASE_URL pointing at the server).
+LS_CENTRAL_AUTH = os.getenv('LS_CENTRAL_AUTH', 'oauth').lower()
+LS_CENTRAL_TENANT_ID = os.getenv('LS_CENTRAL_TENANT_ID', '')
+LS_CENTRAL_ENVIRONMENT = os.getenv('LS_CENTRAL_ENVIRONMENT', 'Production')
+# The company's name as shown in LS Central, or its id.
+LS_CENTRAL_COMPANY_ID = os.getenv('LS_CENTRAL_COMPANY_ID', '')
+LS_CENTRAL_CLIENT_ID = os.getenv('LS_CENTRAL_CLIENT_ID', '')
+LS_CENTRAL_CLIENT_SECRET = os.getenv('LS_CENTRAL_CLIENT_SECRET', '')
+LS_CENTRAL_SCOPE = os.getenv('LS_CENTRAL_SCOPE', 'https://api.businesscentral.dynamics.com/.default')
+LS_CENTRAL_USERNAME = os.getenv('LS_CENTRAL_USERNAME', '')
+LS_CENTRAL_PASSWORD = os.getenv('LS_CENTRAL_PASSWORD', '')
+# Blank: https://api.businesscentral.dynamics.com/v2.0/<tenant>/<environment>
+LS_CENTRAL_BASE_URL = os.getenv('LS_CENTRAL_BASE_URL', '').rstrip('/')
+# Where products and prices are read from (see lscentral/client.py).
+LS_CENTRAL_ITEMS_SERVICE = os.getenv('LS_CENTRAL_ITEMS_SERVICE', 'ItemSalesAndProfit')
+LS_CENTRAL_PRICES_API = os.getenv('LS_CENTRAL_PRICES_API', 'canaryTechnology/lsanalytics/v2.0')
+# The price list whose prices the site keeps: SET is "All Stores Pricing",
+# FJOE1 is "Farmer Joe 1". Prices on both exclude VAT.
+LS_CENTRAL_PRICE_LIST = os.getenv('LS_CENTRAL_PRICE_LIST', 'SET')
+# Slug of the group company imported products are filed under.
+LS_CENTRAL_BRAND_SLUG = os.getenv('LS_CENTRAL_BRAND_SLUG', 'ahliki-wholesale')
+LS_CENTRAL_BATCH_SIZE = int(os.getenv('LS_CENTRAL_BATCH_SIZE', '200'))
+LS_CENTRAL_INTERVAL_MINUTES = int(os.getenv('LS_CENTRAL_INTERVAL_MINUTES', '10'))
+LS_CENTRAL_WINDOW_START = os.getenv('LS_CENTRAL_WINDOW_START', '19:00')
+LS_CENTRAL_WINDOW_END = os.getenv('LS_CENTRAL_WINDOW_END', '00:00')
 
 if os.getenv('REDIS_URL'):
     CACHES = {
