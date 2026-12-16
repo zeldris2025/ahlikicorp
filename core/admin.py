@@ -75,8 +75,9 @@ class NewsletterSubscriberAdmin(admin.ModelAdmin):
 class NotificationSettingsForm(forms.ModelForm):
     class Meta:
         model = NotificationSettings
-        fields = ('contact_recipients', 'quote_recipients')
+        fields = ('contact_recipients', 'quote_recipients', 'customer_prices')
         widgets = {
+            'customer_prices': forms.RadioSelect,
             'contact_recipients': forms.Textarea(attrs={'rows': 4, 'cols': 50, 'placeholder': 'info@ahliki.com'}),
             'quote_recipients': forms.Textarea(attrs={'rows': 4, 'cols': 50, 'placeholder': 'sales@ahliki.com'}),
         }
@@ -121,6 +122,10 @@ class NotificationSettingsAdmin(admin.ModelAdmin):
                     'New quote requests from the quote assistant and the quote basket. '
                     f'While this is empty they go to {fallback_quote}.'
                 ),
+            }),
+            ('Prices', {
+                'fields': ('customer_prices',),
+                'description': 'Choose whether customers see product prices from LS Central.',
             }),
             (None, {'fields': ('updated_at',)}),
         )

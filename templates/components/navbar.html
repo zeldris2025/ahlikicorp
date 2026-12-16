@@ -225,7 +225,6 @@
                         {% endif %}
                         {% if can_manage_quotes %}
                             <a href="{% url 'manage:dashboard' %}" class="site-menu-link">Staff Portal</a>
-                            <a href="{% url 'quotes:finance_dashboard' %}" class="site-menu-link">Quote Requests</a>
                         {% endif %}
                         {% if user.is_staff %}
                             <a href="/admin/" class="site-menu-link">Django Admin</a>
@@ -307,7 +306,6 @@
             {% endif %}
             {% if can_manage_quotes %}
                 <a href="{% url 'manage:dashboard' %}" class="site-drawer-link">Staff Portal</a>
-                <a href="{% url 'quotes:finance_dashboard' %}" class="site-drawer-link">Quote Requests</a>
             {% endif %}
             <a href="{% url 'accounts:logout' %}" class="site-drawer-link">Sign Out</a>
         {% endif %}

@@ -397,12 +397,8 @@
                         <template x-if="active.quote">
                             <div class="ci-done">
                                 Quote request
-                                {% if can_manage_quotes %}
-                                    <a :href="'{% url 'quotes:detail' 0 %}'.replace('/0/', '/' + active.quote.id + '/')" target="_blank" x-text="active.quote.reference"></a>
-                                {% else %}
-                                    <b x-text="active.quote.reference"></b>
-                                {% endif %}
-                                was created from this chat and is with Finance for pricing.
+                                <b x-text="active.quote.reference"></b>
+                                was created from this chat and emailed to the team.
                             </div>
                         </template>
 
@@ -424,7 +420,7 @@
                         </p>
 
                         <div x-show="quoteLines().length">
-                            <label class="f-label" for="ci-notes">Notes for Finance (optional)</label>
+                            <label class="f-label" for="ci-notes">Notes for the team (optional)</label>
                             <textarea id="ci-notes" x-model="notes[active.id]" placeholder="Delivery area, timing, anything they asked for…"></textarea>
                         </div>
                         <button type="button" class="btn btn-p" style="justify-content:center"
@@ -481,7 +477,7 @@ document.addEventListener('alpine:init', () => {
             'Let me check that for you.',
             'How many would you like?',
             'Which area should we deliver to?',
-            'I have sent you a quote request — Finance will email the pricing shortly.',
+            {% if show_prices %}'I have sent you a quote request — you will get an email with the prices shortly.'{% else %}'I have sent you a quote request — our team will email you the pricing shortly.'{% endif %},
         ],
 
         init() {
@@ -664,7 +660,7 @@ document.addEventListener('alpine:init', () => {
                 });
                 this.drafts[this.active.id] = [];
                 this.notes[this.active.id] = '';
-                this.notify('Quote ' + data.quote.reference + ' created and sent to Finance.');
+                this.notify('Quote ' + data.quote.reference + ' created and emailed to the customer and the team.');
                 await this.poll();
                 this.loadList();
             } catch (e) { this.notify(e.message, true); }

@@ -12,9 +12,7 @@ from django.core.mail import EmailMultiAlternatives
 from django.template.loader import render_to_string
 from django.utils.html import strip_tags
 
-from core.notifications import quote_recipients
-
-from .pdf import generate_quote_pdf
+from core.notifications import customer_prices_visible, quote_recipients
 
 logger = logging.getLogger('quotes')
 
@@ -51,35 +49,17 @@ def _send(subject, template, context, to, attachments=None):
 
 
 def send_quote_confirmation_email(quote):
-    """Acknowledge a submitted request. No pricing — none exists yet."""
+    """Acknowledge a submitted request; prices only if customers may see them."""
     return _send(
         subject=f'Quote request received — {quote.reference}',
         template='quotes/email_confirmation.html',
-        context={'quote': quote},
+        context={'quote': quote, 'show_prices': customer_prices_visible()},
         to=quote.email,
-    )
-
-
-def send_quote_to_customer(quote):
-    """Send the priced quote with its PDF attached."""
-    attachments = []
-    try:
-        attachments.append((f'{quote.reference}.pdf', generate_quote_pdf(quote), 'application/pdf'))
-    except Exception:
-        # Still send the summary if the PDF cannot be produced.
-        logger.exception('Could not generate PDF for %s; sending without attachment', quote.reference)
-
-    return _send(
-        subject=f'Your quote — {quote.reference}',
-        template='quotes/email_quote.html',
-        context={'quote': quote},
-        to=quote.email,
-        attachments=attachments,
     )
 
 
 def notify_finance_team(quote):
-    """Alert the internal team that a request is waiting to be priced."""
+    """Alert the internal team to a new request, priced from LS Central."""
     return _send(
         subject=f'New quote request — {quote.reference}',
         template='quotes/email_finance_notification.html',

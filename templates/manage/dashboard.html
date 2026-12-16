@@ -24,9 +24,9 @@
         <p class="pf text-3xl font-extrabold text-[#04212a]">{{ category_total }}</p>
     </div>
     <div class="card p-4">
-        <p class="text-xs text-slate-500 font-semibold uppercase tracking-wide mb-1">Quotes pending</p>
-        <p class="pf text-3xl font-extrabold {% if quotes_pending %}text-[#b45309]{% else %}text-[#15803d]{% endif %}">{{ quotes_pending }}</p>
-        <p class="text-xs text-slate-400 mt-1">of {{ quotes_total }} total</p>
+        <p class="text-xs text-slate-500 font-semibold uppercase tracking-wide mb-1">Quote requests</p>
+        <p class="pf text-3xl font-extrabold text-[#04212a]">{{ quotes_total }}</p>
+        <p class="text-xs text-slate-400 mt-1">all time</p>
     </div>
 </div>
 
@@ -37,7 +37,6 @@
     </a>
     <a href="{% url 'manage:product_list' %}" class="btn btn-o">All products</a>
     <a href="{% url 'manage:product_list' %}?status=nostock" class="btn btn-o">Out of stock</a>
-    <a href="{% url 'quotes:finance_dashboard' %}" class="btn btn-o">Quote requests</a>
 </div>
 
 <div class="card overflow-hidden">

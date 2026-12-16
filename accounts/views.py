@@ -40,7 +40,7 @@ def _safe_redirect_target(request, fallback='core:home'):
     Redirecting to an unchecked ``next`` lets a crafted link bounce someone to
     another domain immediately after they sign in.
 
-    If user is in Finance or Admin group, redirect to finance dashboard instead.
+    If user is in Finance or Admin group, redirect to the staff portal instead.
     """
     target = request.POST.get('next') or request.GET.get('next')
     if target and url_has_allowed_host_and_scheme(
@@ -49,7 +49,7 @@ def _safe_redirect_target(request, fallback='core:home'):
         return target
 
     if request.user.groups.filter(name__in=['Finance', 'Admin']).exists():
-        return 'quotes:finance_dashboard'
+        return 'manage:dashboard'
     # Sales girls work only in the chat inbox, so start them there.
     if request.user.groups.filter(name='Sales Girls').exists():
         return 'chat:inbox'
@@ -60,7 +60,7 @@ def _safe_redirect_target(request, fallback='core:home'):
 def login_view(request):
     if request.user.is_authenticated:
         if request.user.groups.filter(name__in=['Finance', 'Admin']).exists():
-            return redirect('quotes:finance_dashboard')
+            return redirect('manage:dashboard')
         if request.user.groups.filter(name='Sales Girls').exists():
             return redirect('chat:inbox')
         return redirect('core:home')

@@ -6,7 +6,7 @@
     <strong style="color:#04212a;">{{ quote.reference }}</strong> — quote it if you get in touch about this request.
   </p>
   <p style="margin:0 0 6px;font-size:13px;font-weight:bold;color:#04212a;">What you asked for</p>
-  {% include 'quotes/_quote_items_table.html' with show_pricing=False %}
+  {% include 'quotes/_quote_items_table.html' with show_pricing=show_prices %}
   {% if quote.delivery_location or quote.delivery_address %}
     <p style="margin:16px 0 0;font-size:13px;line-height:1.7;">
       <strong>Delivery:</strong>
@@ -18,6 +18,11 @@
     <p style="margin:12px 0 0;font-size:13px;line-height:1.7;"><strong>Your notes:</strong><br>{{ quote.notes|linebreaksbr }}</p>
   {% endif %}
   <p style="margin:20px 0 0;font-size:14px;line-height:1.7;">
-    Our team is preparing your pricing now and will send your formal quote, normally within one business day.
+    {% if show_prices %}
+    Prices are a guide from our current price list and may change before your order is confirmed.
+    Items marked &mdash; are not priced yet; our team will be in touch about those, normally within one business day.
+    {% else %}
+    Our team will be in touch with your pricing, normally within one business day.
+    {% endif %}
   </p>
 {% endblock %}

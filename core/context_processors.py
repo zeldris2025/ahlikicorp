@@ -181,7 +181,14 @@ def site_assistant(request):
             'links': links,
         })
 
-    return {'assistant_topics': topics, 'assistant_starters': STARTER_IDS}
+    from .notifications import customer_prices_visible
+
+    return {
+        'assistant_topics': topics,
+        'assistant_starters': STARTER_IDS,
+        # Set in the admin under Website settings > Prices.
+        'show_prices': customer_prices_visible(),
+    }
 
 
 def current_view(request):

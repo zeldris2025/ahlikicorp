@@ -3,9 +3,9 @@
 Open to any visitor, unlike the basket checkout. As the visitor types an
 item, product_suggest offers matching products from the catalogue (kept in
 step with LS Central). A picked product becomes a QuoteItem, so its code and
-name reach Finance ready to price. Anything typed freely that matches no
-product goes into the quote's notes instead, since a QuoteItem must point at
-a Product; Finance turns those into lines with the existing Add items page.
+name reach the team, priced from LS Central. Anything typed freely that
+matches no product goes into the quote's notes instead, since a QuoteItem
+must point at a Product; the team prices those by hand when they reply.
 """
 
 import json
@@ -18,6 +18,7 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_GET, require_POST
 
 from core.captcha import verify_recaptcha
+from core.notifications import customer_prices_visible
 
 from .email import notify_finance_team, send_quote_confirmation_email
 from products.models import Product
@@ -68,9 +69,10 @@ def product_suggest(request):
     Every typed word must appear somewhere in the name, so "chicken" finds
     "Chicken Breasts" and "*New Chicken Leg" alike. Names where the text
     starts a word rank above names that only contain it mid-word, then
-    alphabetical. Only the id and name are sent: product codes and prices
-    stay internal. The id ties the picked product to the quote, which is how
-    Finance gets the code.
+    alphabetical. The id and name are sent, plus the selling price (null when
+    we have none) unless an admin has hidden prices from customers. Product
+    codes and cost prices always stay internal. The id ties the picked
+    product to the quote, which is how the team gets the code.
     """
     q = (request.GET.get('q') or '').strip()[:100]
     if len(q) < 2:
@@ -84,8 +86,15 @@ def product_suggest(request):
         When(name__iregex=word_start, then=Value(0)),
         default=Value(1),
         output_field=IntegerField(),
-    )).order_by('rank', 'name').values('id', 'name')[:SUGGESTIONS]
-    return JsonResponse({'items': [{'id': p['id'], 'name': p['name']} for p in qs], 'total': total})
+    )).order_by('rank', 'name').values('id', 'name', 'price')[:SUGGESTIONS]
+    show_prices = customer_prices_visible()
+    items = []
+    for p in qs:
+        item = {'id': p['id'], 'name': p['name']}
+        if show_prices:
+            item['price'] = f"{p['price']:.2f}" if p['price'] else None
+        items.append(item)
+    return JsonResponse({'items': items, 'total': total})
 
 
 def _client_ip(request):
@@ -156,7 +165,8 @@ def quick_request(request):
         notes=notes,
     )
     QuoteItem.objects.bulk_create(
-        QuoteItem(quote=quote, product=product, quantity=qty) for product, qty in picked.items()
+        QuoteItem(quote=quote, product=product, quantity=qty, unit_price=product.price)
+        for product, qty in picked.items()
     )
     send_quote_confirmation_email(quote)
     notify_finance_team(quote)

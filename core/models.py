@@ -54,7 +54,15 @@ class ContactMessage(models.Model):
 
 
 class NotificationSettings(models.Model):
-	"""Who receives the website's alert emails. There is only ever one row."""
+	"""Website settings an admin can change: who receives the alert emails,
+	and whether customers see prices. There is only ever one row."""
+
+	PRICES_SHOWN = 'show'
+	PRICES_HIDDEN = 'hide'
+	PRICE_CHOICES = (
+		(PRICES_SHOWN, 'Show prices to customers'),
+		(PRICES_HIDDEN, 'Hide prices from customers'),
+	)
 
 	contact_recipients = models.TextField(
 		'Get in Touch recipients',
@@ -66,16 +74,30 @@ class NotificationSettings(models.Model):
 		blank=True,
 		help_text='One email address per line. Each new quote request is sent to all of them.',
 	)
+	customer_prices = models.CharField(
+		'Prices for customers',
+		max_length=4,
+		choices=PRICE_CHOICES,
+		default=PRICES_SHOWN,
+		help_text=(
+			'Applies everywhere customers see a quote: the quote assistant, its price estimate and the '
+			'confirmation email. Your team\'s own quote emails always show prices.'
+		),
+	)
 	updated_at = models.DateTimeField(auto_now=True)
 
 	CACHE_KEY = 'notification_settings'
 
 	class Meta:
-		verbose_name = 'email recipients'
-		verbose_name_plural = 'email recipients'
+		verbose_name = 'website settings'
+		verbose_name_plural = 'website settings'
 
 	def __str__(self):
-		return 'Email recipients'
+		return 'Website settings'
+
+	@property
+	def show_prices(self):
+		return self.customer_prices != self.PRICES_HIDDEN
 
 	@staticmethod
 	def split(value):

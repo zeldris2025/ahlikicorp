@@ -139,10 +139,11 @@ def checkout(request):
             quote.customer = request.user if request.user.is_authenticated else None
             quote.save()
 
-            # unit_price is deliberately left unset: pricing is Finance's job,
-            # and cost prices are never exposed to the customer.
+            # Priced from the selling price kept in step with LS Central;
+            # cost prices are never exposed to the customer.
             QuoteItem.objects.bulk_create([
-                QuoteItem(quote=quote, product=line['product'], quantity=line['quantity'])
+                QuoteItem(quote=quote, product=line['product'], quantity=line['quantity'],
+                          unit_price=line['product'].price)
                 for line in items
             ])
 

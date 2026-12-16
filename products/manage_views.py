@@ -34,7 +34,6 @@ class DashboardView(StaffPortalMixin, TemplateView):
         context['out_of_stock'] = Product.objects.filter(is_active=True, stock_quantity=0).count()
         context['category_total'] = Category.objects.count()
 
-        context['quotes_pending'] = Quote.objects.filter(status=Quote.Status.PENDING).count()
         context['quotes_total'] = Quote.objects.count()
 
         context['recent_products'] = (

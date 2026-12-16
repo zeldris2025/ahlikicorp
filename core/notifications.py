@@ -1,8 +1,8 @@
 """Where the website's alert emails go.
 
-The lists are edited in the admin under "Email recipients". While a list is
+The lists are edited in the admin under "Website settings". While a list is
 empty the environment settings are used instead, so a new site still sends
-its alerts somewhere.
+its alerts somewhere. The same page decides whether customers see prices.
 """
 
 import logging
@@ -25,6 +25,18 @@ def _recipients(field, fallback):
         logger.exception('Could not read notification recipients')
         addresses = []
     return addresses or NotificationSettings.split(fallback)
+
+
+def customer_prices_visible():
+    """Whether customers may see prices, as chosen in Website settings."""
+    from .models import NotificationSettings
+
+    try:
+        return NotificationSettings.load().show_prices
+    except Exception:
+        # Before migrate, fall back to the default rather than break the page.
+        logger.exception('Could not read the customer price setting')
+        return True
 
 
 def quote_recipients():

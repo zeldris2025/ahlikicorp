@@ -61,7 +61,7 @@
         <ol class="list-decimal list-inside space-y-2 text-sm text-gray-700">
             <li>Fill out this form with your details and delivery location</li>
             <li>You'll receive a confirmation email immediately</li>
-            <li>Our finance team will review and generate a detailed quote</li>
+            <li>{% if show_prices %}We email you a copy with our current prices, and our team follows up{% else %}Our team will review your request and send you a detailed quote{% endif %}</li>
             <li>We'll send the quote PDF within 24 hours</li>
             <li>Accept or negotiate terms directly via email</li>
         </ol>

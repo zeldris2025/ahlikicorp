@@ -254,7 +254,8 @@ def create_quote(request, pk):
             internal_notes=f'Raised from live chat #{conversation.pk} by {agent_name}.',
         )
         QuoteItem.objects.bulk_create([
-            QuoteItem(quote=quote, product=products[pid], quantity=lines[pid])
+            QuoteItem(quote=quote, product=products[pid], quantity=lines[pid],
+                      unit_price=products[pid].price)
             for pid in products
         ])
         conversation.quote = quote

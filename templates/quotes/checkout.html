@@ -4,7 +4,7 @@
 {% block content %}
 <div class="max-w-6xl mx-auto px-4 py-12">
     <h1 class="section-heading mb-2">Complete Your Request</h1>
-    <p class="text-gray-600 mb-8">Tell us where this is going and we will prepare your pricing.</p>
+    <p class="text-gray-600 mb-8">Tell us where this is going and we will {% if show_prices %}email you your quote{% else %}prepare your pricing{% endif %}.</p>
 
     <form method="post" class="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {% csrf_token %}
@@ -58,7 +58,7 @@
             </ul>
             <button type="submit" class="btn-primary w-full text-center">Submit request</button>
             <a href="{% url 'quotes:basket' %}" class="block text-center text-sm text-gray-600 hover:underline mt-3">Edit selection</a>
-            <p class="text-xs text-gray-500 mt-4">No pricing is shown here. Our team prepares your quote and sends it by email.</p>
+            <p class="text-xs text-gray-500 mt-4">{% if show_prices %}We email you a copy with our current prices, and our team follows up.{% else %}No pricing is shown here. Our team prepares your quote and sends it by email.{% endif %}</p>
         </aside>
     </form>
 </div>
