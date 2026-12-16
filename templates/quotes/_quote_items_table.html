@@ -1,7 +1,8 @@
 {% comment %}Line items for quote emails. Prices are the selling prices from
 LS Central, filled in when the quote is made; customers never see cost data.
 show_codes adds the product code column, for the internal email only:
-customers see product names, never codes.{% endcomment %}
+customers see product names, never codes. show_gst adds GST at the quote's
+rate on top of the prices (which exclude GST), with a total including it.{% endcomment %}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:8px 0 4px;">
   <tr style="background:#f1f5f7;">
     <th align="left"  style="padding:8px 10px;font-size:12px;color:#475569;border-bottom:1px solid #e2e8f0;">Product</th>
@@ -26,9 +27,24 @@ customers see product names, never codes.{% endcomment %}
     <tr><td colspan="{% if show_pricing %}{% if show_codes %}5{% else %}4{% endif %}{% elif show_codes %}3{% else %}2{% endif %}" style="padding:12px 10px;font-size:13px;color:#64748b;">No items listed.</td></tr>
   {% endfor %}
   {% if show_pricing and quote.subtotal %}
+    {% if show_gst %}
     <tr>
-      <td colspan="{% if show_codes %}4{% else %}3{% endif %}" align="right" style="padding:10px;font-size:13px;font-weight:bold;color:#04212a;">Total</td>
+      <td colspan="{% if show_codes %}4{% else %}3{% endif %}" align="right" style="padding:10px 10px 4px;font-size:13px;color:#475569;">Subtotal (excl. GST)</td>
+      <td align="right" style="padding:10px 10px 4px;font-size:13px;color:#475569;">${{ quote.subtotal|floatformat:2 }}</td>
+    </tr>
+    <tr>
+      <td colspan="{% if show_codes %}4{% else %}3{% endif %}" align="right" style="padding:4px 10px;font-size:13px;color:#475569;">GST ({{ quote.tax_rate|floatformat }}%)</td>
+      <td align="right" style="padding:4px 10px;font-size:13px;color:#475569;">${{ quote.tax_total|floatformat:2 }}</td>
+    </tr>
+    <tr>
+      <td colspan="{% if show_codes %}4{% else %}3{% endif %}" align="right" style="padding:6px 10px 10px;font-size:13px;font-weight:bold;color:#04212a;">Total (incl. GST)</td>
+      <td align="right" style="padding:6px 10px 10px;font-size:13px;font-weight:bold;color:#04212a;">${{ quote.total|floatformat:2 }}</td>
+    </tr>
+    {% else %}
+    <tr>
+      <td colspan="{% if show_codes %}4{% else %}3{% endif %}" align="right" style="padding:10px;font-size:13px;font-weight:bold;color:#04212a;">Total (excl. GST)</td>
       <td align="right" style="padding:10px;font-size:13px;font-weight:bold;color:#04212a;">${{ quote.subtotal|floatformat:2 }}</td>
     </tr>
+    {% endif %}
   {% endif %}
 </table>

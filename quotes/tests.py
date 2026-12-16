@@ -87,10 +87,29 @@ class QuickRequestProductTests(TestCase):
 		finance = render_to_string('quotes/email_finance_notification.html', {'quote': quote})
 		self.assertIn('$85.00', finance)
 
+		self.assertNotIn('GST (', finance)
+
 		settings_row.customer_prices = NotificationSettings.PRICES_SHOWN
 		settings_row.save()
 		send_quote_confirmation_email(quote)
 		self.assertIn('$85.00', mail.outbox[-1].alternatives[0][0])
+
+	def test_gst_added_to_both_emails_when_prices_shown(self):
+		from django.core import mail
+		from quotes.email import notify_finance_team, send_quote_confirmation_email
+
+		quote = Quote.objects.create(customer_name='Sina', email='s@example.com', phone='1')
+		QuoteItem.objects.create(quote=quote, product=self.rice, quantity=2, unit_price=85)
+		with self.settings(QUOTE_NOTIFICATION_EMAIL='team@example.com'):
+			send_quote_confirmation_email(quote)
+			notify_finance_team(quote)
+		self.assertEqual(len(mail.outbox), 2)
+		for message in mail.outbox:
+			body = message.alternatives[0][0]
+			# 2 x $85 = $170, GST 15% = $25.50, total $195.50.
+			self.assertIn('GST (15%)', body)
+			self.assertIn('$25.50', body)
+			self.assertIn('$195.50', body)
 
 	def test_emails_show_prices_without_dashboard_link(self):
 		quote = Quote.objects.create(customer_name='Sina', email='s@example.com', phone='1')

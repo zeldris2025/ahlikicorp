@@ -59,10 +59,14 @@ def send_quote_confirmation_email(quote):
 
 
 def notify_finance_team(quote):
-    """Alert the internal team to a new request, priced from LS Central."""
+    """Alert the internal team to a new request, priced from LS Central.
+
+    Prices always show here; GST is added only while customers see prices,
+    so both emails agree.
+    """
     return _send(
         subject=f'New quote request — {quote.reference}',
         template='quotes/email_finance_notification.html',
-        context={'quote': quote},
+        context={'quote': quote, 'show_prices': customer_prices_visible()},
         to=quote_recipients(),
     )

@@ -10,7 +10,7 @@
     {% if quote.delivery_location %}<tr><td style="padding:3px 0;font-size:13px;color:#475569;">Location</td><td style="padding:3px 0;font-size:13px;">{{ quote.delivery_location.name }}</td></tr>{% endif %}
     <tr><td style="padding:3px 0;font-size:13px;color:#475569;">Submitted</td><td style="padding:3px 0;font-size:13px;">{{ quote.created_at }}</td></tr>
   </table>
-  {% include 'quotes/_quote_items_table.html' with show_pricing=True show_codes=True %}
+  {% include 'quotes/_quote_items_table.html' with show_pricing=True show_codes=True show_gst=show_prices %}
   {% if quote.notes %}
     <p style="margin:14px 0 0;font-size:13px;line-height:1.7;"><strong>Customer notes:</strong><br>{{ quote.notes|linebreaksbr }}</p>
   {% endif %}
