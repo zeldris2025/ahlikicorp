@@ -33,6 +33,9 @@ class QuoteRequestTests(TestCase):
 @override_settings(RECAPTCHA_ENABLED=False)
 class QuickRequestProductTests(TestCase):
 	def setUp(self):
+		# Website settings are cached; start each test from the defaults.
+		from django.core.cache import cache
+		cache.clear()
 		brand = Brand.objects.create(name='Wholesale', slug='wholesale', tagline='t', description='d')
 		category = Category.objects.create(name='Dry', slug='dry')
 		self.rice = Product.objects.create(name='Rice 25kg', sku='RICE25', brand=brand, category=category, description='x')
@@ -86,8 +89,9 @@ class QuickRequestProductTests(TestCase):
 		# The team's own email still shows the price.
 		finance = render_to_string('quotes/email_finance_notification.html', {'quote': quote})
 		self.assertIn('$85.00', finance)
-
-		self.assertNotIn('GST (', finance)
+		# GST is always added for the team, even with customer prices hidden.
+		self.assertIn('GST (15%)', finance)
+		self.assertIn('$195.50', finance)
 
 		settings_row.customer_prices = NotificationSettings.PRICES_SHOWN
 		settings_row.save()
