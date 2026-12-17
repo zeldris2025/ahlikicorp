@@ -113,7 +113,13 @@ def _auth_header():
     return 'Bearer ' + _access_token()
 
 
+# Requests sent to LS Central since the process started; a sync run
+# records the difference, so the admin can see how much each run asked for.
+requests_made = 0
+
+
 def _get(url, params=None):
+    global requests_made
     missing = missing_settings()
     if missing:
         raise ImproperlyConfigured(f'LS Central is missing: {", ".join(missing)}')
@@ -123,6 +129,7 @@ def _get(url, params=None):
         'Authorization': _auth_header(),
         'Accept': 'application/json',
     })
+    requests_made += 1
     return _open(request).get('value', [])
 
 

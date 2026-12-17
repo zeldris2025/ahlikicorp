@@ -22,7 +22,9 @@
     .ls-status.off { border-left-color: var(--message-warning-bg, #ffc); }
     .ls-status p { margin: 0 0 4px; padding: 0; }
     .ls-status .ls-next { font-weight: 600; }
-    .ls-status .ls-hint { color: var(--body-quiet-color); font-size: 0.75rem; margin: 6px 0 0; }
+    .ls-recent { width: 100%; margin-bottom: 6px; }
+    .ls-recent-title { margin: 0 0 8px; }
+    .ls-status .ls-hint, .ls-hint { color: var(--body-quiet-color); font-size: 0.75rem; margin: 6px 0 0; }
   </style>
 {% endblock %}
 
@@ -31,8 +33,30 @@
     <p class="ls-next">{{ sync_status.next }}</p>
     <p>{{ sync_status.stage }}</p>
     <p>Schedule: {{ sync_status.schedule }}.</p>
-    <p class="ls-hint">This page refreshes every minute. The button pulls one extra batch straight away.</p>
+    <p class="ls-hint">This page refreshes every minute. The button pulls one extra batch straight away and shows what it changed.</p>
   </div>
+  {% if recent_runs %}
+    <h2 class="ls-recent-title">Recent syncs</h2>
+    <table class="ls-recent">
+      <thead><tr><th>When</th><th>Type</th><th>Result</th><th>Read</th><th>Added</th><th>Prices</th><th>Other changes</th><th>Hidden</th><th></th></tr></thead>
+      <tbody>
+        {% for run in recent_runs %}
+          <tr>
+            <td>{{ run.started_at|date:"j M, g:i a" }}</td>
+            <td>{{ run.get_trigger_display }}</td>
+            <td>{{ run.result|truncatechars:80 }}</td>
+            <td>{{ run.items_read }}</td>
+            <td>{{ run.added }}</td>
+            <td>{{ run.repriced }}</td>
+            <td>{{ run.updated }}</td>
+            <td>{{ run.hidden }}</td>
+            <td><a href="{% url 'admin:lscentral_syncrun_change' run.pk %}">See results</a></td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="ls-hint"><a href="{% url 'admin:lscentral_syncrun_changelist' %}">All sync results</a>. Quiet automatic checks that found nothing new are not listed.</p>
+  {% endif %}
   {{ block.super }}
 {% endblock %}
 

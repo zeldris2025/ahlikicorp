@@ -24,6 +24,7 @@ request, so a product added in LS Central shows up within one interval.
 """
 
 import logging
+import time
 from datetime import datetime, time as dt_time, timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -34,11 +35,13 @@ from django.utils import timezone
 from products.models import Brand, Category, Product
 
 from . import client
-from .models import SyncState
+from .models import SyncChange, SyncRun, SyncState
 
 logger = logging.getLogger(__name__)
 
 LOCK_MINUTES = 15
+# Sync results older than this are deleted.
+KEEP_RUNS_DAYS = 90
 # The products web service carries no category, so imported products share one.
 CATEGORY_NAME, CATEGORY_SLUG = 'Uncategorised', 'uncategorised'
 UNIT_KEY = 'Sales unit'
@@ -101,7 +104,39 @@ def _brand():
     return brand
 
 
-def apply_items(items, price_lines, now):
+def _text(value):
+    return None if value is None else str(value)
+
+
+class RunLog:
+    """What one sync run read and changed, for the admin's results page."""
+
+    def __init__(self):
+        self.changes = []
+        self.items_read = 0
+        self._by_sku = {}
+
+    def add(self, kind, product, details):
+        """One row per product per run: a product renamed in the batch and
+        then repriced by the price refresh shows both on one row."""
+        earlier = self._by_sku.get(product.sku)
+        if earlier is None:
+            change = SyncChange(kind=kind, product=product, sku=product.sku,
+                                name=product.name, details=details)
+            self.changes.append(change)
+            self._by_sku[product.sku] = change
+            return
+        for field, (old, new) in details.items():
+            if field in earlier.details:
+                earlier.details[field][1] = new  # keep the first old value
+            else:
+                earlier.details[field] = [old, new]
+        if earlier.kind not in (SyncChange.ADDED, SyncChange.HIDDEN):
+            earlier.kind = (SyncChange.PRICE if set(earlier.details) == {'price'}
+                            else SyncChange.UPDATED)
+
+
+def apply_items(items, price_lines, now, log=None):
     """Create or update a product for each LS Central item. Returns (created, updated).
 
     Each product is saved on its own rather than the batch in one
@@ -119,6 +154,8 @@ def apply_items(items, price_lines, now):
     existing = {p.sku: p for p in Product.objects.filter(sku__in=[n for n in numbers if n])}
     brand = category = None
     created = updated = 0
+    if log is not None:
+        log.items_read += len(items)
 
     for item, number in zip(items, numbers):
         if number.upper() in SKIPPED_ITEMS:
@@ -126,6 +163,8 @@ def apply_items(items, price_lines, now):
             if hidden is not None and hidden.is_active:
                 hidden.is_active = False
                 hidden.save(update_fields=['is_active', 'updated_at'])
+                if log is not None:
+                    log.add(SyncChange.HIDDEN, hidden, {'is_active': ['Yes', 'No']})
             continue
         name = ' '.join(str(item.get('Description') or '').split())[:160]
         if not number or not name:
@@ -139,7 +178,7 @@ def apply_items(items, price_lines, now):
             brand = brand or _brand()
             category = category or Category.objects.get_or_create(
                 slug=CATEGORY_SLUG, defaults={'name': CATEGORY_NAME})[0]
-            Product(
+            product = Product(
                 sku=number[:60],
                 name=name,
                 description=name,
@@ -149,29 +188,41 @@ def apply_items(items, price_lines, now):
                 cost_price=cost or 0,
                 specifications={UNIT_KEY: unit} if unit else {},
                 ls_synced_at=now,
-            ).save()
+            )
+            product.save()
             created += 1
+            if log is not None:
+                details = {'price': [None, _text(price)], 'cost_price': [None, _text(cost or 0)],
+                           'unit': [None, unit or None]}
+                log.add(SyncChange.ADDED, product, {k: v for k, v in details.items() if v[1] is not None})
             continue
 
-        changed = []
+        changed, details = [], {}
         if product.name != name:
+            details['name'] = [product.name, name]
             product.name = name
             changed.append('name')
         # A product dropped from the price list keeps its last known price.
         if price is not None and product.price != price:
+            details['price'] = [_text(product.price), _text(price)]
             product.price = price
             changed.append('price')
         if cost is not None and product.cost_price != cost:
+            details['cost_price'] = [_text(product.cost_price), _text(cost)]
             product.cost_price = cost
             changed.append('cost_price')
         specs = product.specifications if isinstance(product.specifications, dict) else {}
         if unit and specs.get(UNIT_KEY) != unit:
+            details['unit'] = [specs.get(UNIT_KEY), unit]
             product.specifications = {**specs, UNIT_KEY: unit}
             changed.append('specifications')
         product.ls_synced_at = now
         product.save(update_fields=changed + ['ls_synced_at', 'updated_at'])
         if changed:
             updated += 1
+            if log is not None:
+                kind = SyncChange.PRICE if changed == ['price'] else SyncChange.UPDATED
+                log.add(kind, product, details)
     return created, updated
 
 
@@ -190,7 +241,7 @@ def prices_due(state, now):
     return state.prices_refreshed_at is None or now - state.prices_refreshed_at >= _price_interval() - DUE_SLACK
 
 
-def refresh_prices(now):
+def refresh_prices(now, log=None):
     """Update every synced product whose price on the price list changed.
     Returns how many changed. Products dropped from the list keep their
     last price, as in the nightly pass."""
@@ -200,7 +251,7 @@ def refresh_prices(now):
     today = timezone.localdate(now)
     changed = []
     products = (Product.objects.filter(ls_synced_at__isnull=False)
-                .exclude(sku__in=SKIPPED_ITEMS).only('id', 'sku', 'price', 'specifications'))
+                .exclude(sku__in=SKIPPED_ITEMS).only('id', 'sku', 'name', 'price', 'specifications'))
     for product in products.iterator():
         lines = lines_by_item.get(product.sku)
         if not lines:
@@ -208,6 +259,8 @@ def refresh_prices(now):
         specs = product.specifications if isinstance(product.specifications, dict) else {}
         price = _decimal(client.current_price(lines, specs.get(UNIT_KEY, ''), today))
         if price is not None and product.price != price:
+            if log is not None:
+                log.add(SyncChange.PRICE, product, {'price': [_text(product.price), _text(price)]})
             product.price = price
             product.updated_at = now
             changed.append(product)
@@ -296,7 +349,7 @@ def _acquire(now):
         locked_until=now + timedelta(minutes=LOCK_MINUTES)) == 1
 
 
-def _new_items(now, batch_size):
+def _new_items(now, batch_size, log=None):
     """Bring in products numbered after the highest synced one. Returns how
     many were added.
 
@@ -314,11 +367,11 @@ def _new_items(now, batch_size):
     numbers = sorted(str(i.get('No') or '').strip() for i in items if i.get('No'))
     if not numbers:
         return 0
-    created, _ = apply_items(items, client.fetch_prices(numbers[0], numbers[-1]), now)
+    created, _ = apply_items(items, client.fetch_prices(numbers[0], numbers[-1]), now, log)
     return created
 
 
-def _batch(state, now, batch_size, force=False):
+def _batch(state, now, batch_size, force=False, log=None):
     """Fetch and apply one batch; returns a one-line summary. `force` (a
     manual run) starts a new pass even when tonight's is already done."""
     first_import = state.first_import_completed_at is None
@@ -331,7 +384,7 @@ def _batch(state, now, batch_size, force=False):
     items = client.fetch_items(skip=state.pass_offset, top=batch_size)
     numbers = sorted(str(i.get('No') or '').strip() for i in items if i.get('No'))
     price_lines = client.fetch_prices(numbers[0], numbers[-1]) if numbers else []
-    created, updated = apply_items(items, price_lines, now)
+    created, updated = apply_items(items, price_lines, now, log)
 
     state.pass_offset += len(items)
     state.products_created += created
@@ -355,21 +408,50 @@ def run_tick(now=None, force=False):
     batch straight away, outside the window and even with the scheduled
     sync switched off.
     """
+    return run(now, force)[0]
+
+
+def _record(log, now, force, result, error, elapsed, requests):
+    """Keep this run's results if anyone would want to see them: every
+    manual run, and automatic runs that changed something or failed."""
+    if not (force or log.changes or error):
+        return None
+    kinds = [c.kind for c in log.changes]
+    sync_run = SyncRun.objects.create(
+        started_at=now, finished_at=now + timedelta(seconds=elapsed),
+        trigger=SyncRun.MANUAL if force else SyncRun.AUTOMATIC,
+        result=result[:255], error=error, items_read=log.items_read, requests=requests,
+        added=kinds.count(SyncChange.ADDED), hidden=kinds.count(SyncChange.HIDDEN),
+        repriced=sum('price' in c.details for c in log.changes if c.kind != SyncChange.ADDED),
+        updated=sum(c.kind == SyncChange.UPDATED and set(c.details) != {'price'} for c in log.changes),
+    )
+    for change in log.changes:
+        change.run = sync_run
+    SyncChange.objects.bulk_create(log.changes, batch_size=500)
+    SyncRun.objects.filter(started_at__lt=now - timedelta(days=KEEP_RUNS_DAYS)).delete()
+    return sync_run
+
+
+def run(now=None, force=False):
+    """run_tick, also returning the SyncRun recorded for it (or None)."""
     now = now or timezone.now()
     if not settings.LS_CENTRAL_ENABLED and not force:
-        return 'LS Central sync is switched off (LS_CENTRAL_ENABLED).'
+        return 'LS Central sync is switched off (LS_CENTRAL_ENABLED).', None
     missing = client.missing_settings()
     if missing:
-        return f'LS Central is not set up yet; missing {", ".join(missing)}.'
+        return f'LS Central is not set up yet; missing {", ".join(missing)}.', None
     state = SyncState.load()
     new_only = False
     if not force:
         if not is_due(state, now):
-            return NOT_DUE
+            return NOT_DUE, None
         # Outside the window only new products are fetched.
         new_only = state.first_import_completed_at is not None and not in_window(now)
     if not _acquire(now):
-        return 'Another sync is already running.'
+        return 'Another sync is already running.', None
+
+    log, error = RunLog(), ''
+    started, requests_before = time.monotonic(), client.requests_made
 
     state = SyncState.load()
     check_new = state.first_import_completed_at is not None
@@ -377,14 +459,14 @@ def run_tick(now=None, force=False):
     previous_result = state.last_result
     try:
         size = settings.LS_CENTRAL_BATCH_SIZE
-        result = '' if new_only else _batch(state, now, size, force=force)
+        result = '' if new_only else _batch(state, now, size, force=force, log=log)
         notes = []
-        added = _new_items(now, size) if check_new else 0
+        added = _new_items(now, size, log) if check_new else 0
         if added:
             state.products_created += added
             notes.append(f'{added} new product{"s" if added != 1 else ""} added.')
         if check_new and (force or prices_due(state, now)):
-            repriced = refresh_prices(now)
+            repriced = refresh_prices(now, log)
             state.prices_refreshed_at = now
             state.prices_updated += repriced
             if repriced:
@@ -398,13 +480,15 @@ def run_tick(now=None, force=False):
     except Exception as exc:  # recorded and retried on the next tick
         logger.exception('LS Central sync failed')
         result = f'Failed: {exc}'
-        state.last_error = str(exc)[:2000]
+        error = state.last_error = str(exc)[:2000]
     finally:
         state.locked_until = None
     # A quiet check keeps the last real result on the status page.
     state.last_result = previous_result if result == NO_NEW else result[:255]
     state.save()
-    return result
+    sync_run = _record(log, now, force, result, error, time.monotonic() - started,
+                       client.requests_made - requests_before)
+    return result, sync_run
 
 
 def reset_import():

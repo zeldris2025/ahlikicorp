@@ -1,0 +1,104 @@
+{% extends "admin/base_site.html" %}
+{% load i18n admin_urls %}
+
+{% block extrastyle %}
+  {{ block.super }}
+  <style>
+    .ls-summary { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 18px; }
+    .ls-tile { min-width: 110px; padding: 10px 14px; background: var(--darkened-bg); border-radius: 6px; }
+    .ls-tile b { display: block; font-size: 1.4rem; line-height: 1.6rem; }
+    .ls-tile span { color: var(--body-quiet-color); font-size: 0.75rem; }
+    .ls-result { padding: 12px 16px; margin-bottom: 16px; border-left: 4px solid var(--message-success-bg, #dfd); background: var(--darkened-bg); }
+    .ls-result.failed { border-left-color: var(--message-error-bg, #ffefef); }
+    .ls-result p { margin: 0 0 4px; padding: 0; }
+    .ls-tabs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 12px; }
+    .ls-tabs a { padding: 4px 12px; border-radius: 15px; background: var(--darkened-bg); text-decoration: none; }
+    .ls-tabs a.on { background: var(--object-tools-bg); color: var(--object-tools-fg); }
+    .ls-tabs form { margin-left: auto; }
+    .ls-kind { font-size: 0.6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: .4px; padding: 2px 8px; border-radius: 10px; white-space: nowrap; }
+    .ls-kind.added { background: #d9f2dd; color: #14532d; }
+    .ls-kind.price { background: #dbeafe; color: #1e3a8a; }
+    .ls-kind.updated { background: #fef3c7; color: #78350f; }
+    .ls-kind.hidden { background: #e5e7eb; color: #374151; }
+    table.ls-changes { width: 100%; }
+    .ls-changes td { vertical-align: top; }
+    .ls-changes .old { color: var(--body-quiet-color); text-decoration: line-through; }
+    .ls-changes ul { margin: 0; padding: 0; list-style: none; }
+    .ls-changes li { padding: 0 0 2px; list-style: none; }
+  </style>
+{% endblock %}
+
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">{% translate 'Home' %}</a>
+  &rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
+  &rsaquo; <a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
+  &rsaquo; {{ title }}
+</div>
+{% endblock %}
+
+{% block content %}
+<div id="content-main">
+  <div class="ls-result{% if run.error %} failed{% endif %}">
+    <p><strong>{{ run.result|default:"No changes." }}</strong></p>
+    <p>{{ run.get_trigger_display }} sync, started {{ run.started_at|date:"j M Y, g:i:s a" }}{% if run.seconds is not None %}, took {{ run.seconds }} seconds{% endif %}.</p>
+    {% if run.error %}<p>Error: {{ run.error }}</p>{% endif %}
+    <p><a href="{{ status_url }}">Back to the sync status page</a></p>
+  </div>
+
+  <div class="ls-summary">
+    <div class="ls-tile"><b>{{ run.items_read }}</b><span>products read</span></div>
+    <div class="ls-tile"><b>{{ run.added }}</b><span>added</span></div>
+    <div class="ls-tile"><b>{{ run.repriced }}</b><span>prices changed</span></div>
+    <div class="ls-tile"><b>{{ run.updated }}</b><span>names, costs or units changed</span></div>
+    <div class="ls-tile"><b>{{ run.hidden }}</b><span>hidden</span></div>
+    <div class="ls-tile"><b>{{ run.requests }}</b><span>requests to LS Central</span></div>
+  </div>
+
+  <div class="ls-tabs">
+    <a href="?{% if query %}q={{ query|urlencode }}{% endif %}" class="{% if not kind %}on{% endif %}">All</a>
+    {% for value, label, count in kinds %}
+      <a href="?kind={{ value }}{% if query %}&q={{ query|urlencode }}{% endif %}" class="{% if kind == value %}on{% endif %}">{{ label }} ({{ count }})</a>
+    {% endfor %}
+    <form method="get">
+      {% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
+      <input type="search" name="q" value="{{ query }}" placeholder="Search name or code" aria-label="Search products">
+      <input type="submit" value="Search">
+    </form>
+  </div>
+
+  {% if changes %}
+    <table class="ls-changes">
+      <thead><tr><th>What happened</th><th>Product</th><th>Code</th><th>Details</th></tr></thead>
+      <tbody>
+        {% for change in changes %}
+          <tr>
+            <td><span class="ls-kind {{ change.kind }}">{{ change.get_kind_display }}</span></td>
+            <td>
+              {% if change.product_id %}
+                <a href="{% url 'admin:products_product_change' change.product_id %}">{{ change.name }}</a>
+              {% else %}{{ change.name }}{% endif %}
+            </td>
+            <td>{{ change.sku }}</td>
+            <td>
+              <ul>
+                {% for label, old, new in change.lines %}
+                  <li>{{ label }}:
+                    {% if change.kind == 'added' %}{{ new }}
+                    {% else %}<span class="old">{{ old }}</span> &rarr; <strong>{{ new }}</strong>{% endif %}
+                  </li>
+                {% endfor %}
+              </ul>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if not shown_all %}<p class="help">Showing the first 2,000. Use the filters or search to narrow it down.</p>{% endif %}
+  {% elif kind or query %}
+    <p>Nothing matches.</p>
+  {% else %}
+    <p>This sync read LS Central but nothing needed changing: every product it checked was already up to date.</p>
+  {% endif %}
+</div>
+{% endblock %}

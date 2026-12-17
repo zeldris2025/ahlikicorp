@@ -217,6 +217,45 @@ class SyncTests(TestCase):
         sync.run_tick(at(14, 19, 11), force=True)
         self.assertEqual(fetch.call_count, 3)
 
+    @override_settings(STORAGES={
+        'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+        'staticfiles': {'BACKEND': 'django.contrib.staticfiles.storage.StaticFilesStorage'},
+    })
+    def test_runs_record_what_changed(self, fetch, prices, after):
+        from django.contrib.auth.models import User
+        from django.urls import reverse
+        from .models import SyncChange, SyncRun
+
+        SyncState.objects.create(pk=1, first_import_completed_at=at(13, 20))
+        sync.apply_items([item('A1', 'Rice'), item('A2', 'Sugar', unit='BAG')],
+                         [price('A1', '10.00'), price('A2', '3.50', unit='BAG')], at(13, 20))
+        # A quiet automatic check that finds nothing is not kept.
+        prices.return_value = [price('A1', '10.00'), price('A2', '3.50', unit='BAG')]
+        self.assertEqual(sync.run_tick(at(14, 11)), sync.NO_NEW)
+        self.assertFalse(SyncRun.objects.exists())
+
+        # The admin's button: a renamed product, a new price and a new product.
+        fetch.return_value = [item('A1', 'Rice 25kg'), item('A2', 'Sugar', unit='BAG')]
+        after.return_value = [item('A3', 'Flour')]
+        prices.side_effect = lambda *a: ([price('A3', '20.00')] if a else
+                                         [price('A1', '12.00'), price('A2', '3.50', unit='BAG')])
+        admin = User.objects.create_superuser('admin', 'a@example.com', 'pw')
+        self.client.force_login(admin)
+        response = self.client.post(reverse('admin:lscentral_syncstate_sync_now'))
+        run = SyncRun.objects.get()
+        self.assertRedirects(response, reverse('admin:lscentral_syncrun_change', args=[run.pk]))
+        self.assertEqual((run.trigger, run.items_read, run.added, run.repriced, run.updated),
+                         (SyncRun.MANUAL, 3, 1, 1, 1))
+        rice = run.changes.get(sku='A1')
+        self.assertEqual(rice.kind, SyncChange.UPDATED)
+        self.assertEqual(rice.details, {'name': ['Rice', 'Rice 25kg'], 'price': ['10.00', '12.00']})
+        self.assertEqual(run.changes.get(sku='A3').kind, SyncChange.ADDED)
+
+        page = self.client.get(response.url).content.decode()
+        for text in ('Rice 25kg', 'Flour', '$10.00', '$12.00', 'Added (1)'):
+            self.assertIn(text, page)
+        self.assertIn('See results', self.client.get(reverse('admin:lscentral_syncstate_changelist')).content.decode())
+
 
 @override_settings(**CONFIGURED)
 class StatusTests(TestCase):
