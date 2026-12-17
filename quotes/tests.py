@@ -59,6 +59,12 @@ class QuickRequestProductTests(TestCase):
 		self.assertEqual(self.client.get(url, {'q': 'RICE25'}).json()['items'], [])
 		self.assertEqual(self.client.get(url, {'q': 'r'}).json()['items'], [])
 
+	def test_unticked_products_left_out_of_quote_search(self):
+		self.rice.in_quote_search = False
+		self.rice.save()
+		found = self.client.get(reverse('quotes:product_suggest'), {'q': 'rice'}).json()
+		self.assertEqual(([i['name'] for i in found['items']], found['total']), (['Rice Bran Oil'], 1))
+
 	def test_codes_only_in_the_finance_email(self):
 		quote = Quote.objects.create(customer_name='Sina', email='s@example.com', phone='1')
 		QuoteItem.objects.create(quote=quote, product=self.rice, quantity=2)

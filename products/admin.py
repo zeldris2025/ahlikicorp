@@ -118,8 +118,12 @@ class CategoryAdmin(admin.ModelAdmin):
 
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
-    list_display = ('name', 'sku', 'brand', 'category', 'price', 'cost_price', 'is_exclusive', 'is_active', 'stock_quantity', 'ls_synced_at')
-    list_filter = ('brand', 'category', 'is_exclusive', 'is_active', 'created_at', 'ls_synced_at')
+    list_display = ('name', 'sku', 'brand', 'category', 'price', 'cost_price', 'is_exclusive', 'is_active', 'in_quote_search', 'stock_quantity', 'ls_synced_at')
+    # A checkbox on every row picks which products customers can find in the
+    # "Request a quote" form; tick or untick, then Save at the bottom.
+    list_editable = ('in_quote_search',)
+    list_filter = ('in_quote_search', 'brand', 'category', 'is_exclusive', 'is_active', 'created_at', 'ls_synced_at')
+    actions = ('add_to_quote_search', 'remove_from_quote_search')
     search_fields = ('name', 'sku', 'description')
     prepopulated_fields = {'slug': ('name',)}
     inlines = [ProductImageInline]
@@ -129,9 +133,19 @@ class ProductAdmin(admin.ModelAdmin):
         ('Description', {'fields': ('description', 'specifications')}),
         ('Images', {'fields': ('image',)}),
         ('Pricing & Stock', {'fields': ('cost_price', 'stock_quantity')}),
-        ('Status', {'fields': ('is_exclusive', 'is_active')}),
+        ('Status', {'fields': ('is_exclusive', 'is_active', 'in_quote_search')}),
         ('Metadata', {'fields': ('created_at', 'updated_at'), 'classes': ('collapse',)}),
     )
+
+    @admin.action(description='Show selected products in quote search')
+    def add_to_quote_search(self, request, queryset):
+        count = queryset.update(in_quote_search=True)
+        self.message_user(request, f'{count} product(s) can now be found in the quote form.', level=messages.SUCCESS)
+
+    @admin.action(description='Hide selected products from quote search')
+    def remove_from_quote_search(self, request, queryset):
+        count = queryset.update(in_quote_search=False)
+        self.message_user(request, f'{count} product(s) hidden from the quote form.', level=messages.SUCCESS)
 
     # Bulk import lives here as well as in the staff portal, so whoever is
     # already in Admin does not have to change screens to load a price list.

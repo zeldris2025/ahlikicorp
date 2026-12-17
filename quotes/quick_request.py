@@ -70,14 +70,15 @@ def product_suggest(request):
     "Chicken Breasts" and "*New Chicken Leg" alike. Names where the text
     starts a word rank above names that only contain it mid-word, then
     alphabetical. The id and name are sent, plus the selling price (null when
-    we have none) unless an admin has hidden prices from customers. Product
+    we have none) unless an admin has hidden prices from customers. Only
+    products ticked "In quote search" in the admin are offered. Product
     codes and cost prices always stay internal. The id ties the picked
     product to the quote, which is how the team gets the code.
     """
     q = (request.GET.get('q') or '').strip()[:100]
     if len(q) < 2:
         return JsonResponse({'items': []})
-    qs = Product.objects.filter(is_active=True)
+    qs = Product.objects.filter(is_active=True, in_quote_search=True)
     for word in q.split()[:5]:
         qs = qs.filter(name__icontains=word)
     total = qs.count()
@@ -145,7 +146,7 @@ def quick_request(request):
     picked, typed = {}, []
     for description, qty, pid in items:
         product = products.get(pid)
-        if product and product.is_active:
+        if product and product.is_active and product.in_quote_search:
             picked[product] = picked.get(product, 0) + qty
         else:
             typed.append((description, qty))

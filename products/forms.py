@@ -31,7 +31,7 @@ class ProductForm(forms.ModelForm):
         fields = (
             'name', 'brand', 'category', 'description',
             'image', 'cost_price', 'stock_quantity',
-            'is_exclusive', 'is_active', 'specifications',
+            'is_exclusive', 'is_active', 'in_quote_search', 'specifications',
         )
         widgets = {
             'name': forms.TextInput(attrs={'class': 'f-input', 'placeholder': 'e.g. Long Grain White Rice 25kg Sack'}),
@@ -47,6 +47,7 @@ class ProductForm(forms.ModelForm):
             'cost_price': 'Internal only — never shown to customers.',
             'is_exclusive': 'Adds the Exclusive badge on the catalogue.',
             'is_active': 'Untick to withdraw from the catalogue without deleting.',
+            'in_quote_search': 'Customers can find this product when they type in the "Request a quote" form.',
             'specifications': 'Optional. JSON object of label/value pairs.',
         }
 

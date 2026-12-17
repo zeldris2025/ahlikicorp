@@ -102,6 +102,10 @@ class Product(models.Model):
 	)
 	is_exclusive = models.BooleanField(default=False)
 	is_active = models.BooleanField(default=True)
+	in_quote_search = models.BooleanField(
+		'in quote search', default=True,
+		help_text='Customers can find this product when they type in the "Request a quote" form.',
+	)
 	stock_quantity = models.PositiveIntegerField(default=0)
 	cost_price = models.DecimalField(max_digits=12, decimal_places=2, default=0)
 	price = models.DecimalField(
