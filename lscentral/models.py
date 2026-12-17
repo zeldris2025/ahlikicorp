@@ -15,6 +15,10 @@ class SyncState(models.Model):
     pass_started_at = models.DateTimeField(null=True, blank=True, help_text='Set while a pass is under way.')
     last_pass_day = models.DateField(null=True, blank=True, help_text='The night the last full pass finished.')
     first_import_completed_at = models.DateTimeField(null=True, blank=True)
+    # Prices are refreshed from the whole price list every
+    # LS_CENTRAL_PRICE_INTERVAL_MINUTES, all day, apart from the passes.
+    prices_refreshed_at = models.DateTimeField(null=True, blank=True)
+    prices_updated = models.PositiveIntegerField(default=0, help_text='Price changes picked up by the price refresh.')
 
     last_run_at = models.DateTimeField(null=True, blank=True)
     last_success_at = models.DateTimeField(null=True, blank=True)

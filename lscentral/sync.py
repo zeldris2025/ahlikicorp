@@ -10,6 +10,17 @@ passes: a pass reads every product, a batch per tick, in item-number order,
 until a short page says there are no more. The first pass is the first
 import. After that one pass runs each night, which refreshes every name and
 price (about 4 hours for 4,500 products at 200 every 10 minutes).
+
+Prices do not wait for the night either: every
+LS_CENTRAL_PRICE_INTERVAL_MINUTES (30 by default), all day, the whole price
+list is read (about 6 requests, a few seconds) and any product whose price
+changed is updated. The price API has no "last changed" date, so reading
+the whole list is the only way to spot changes.
+
+New products do not wait for the night: once the first import is done,
+every tick also asks for items numbered after the highest one already here
+(LS Central numbers new items in sequence), at any hour. That is one small
+request, so a product added in LS Central shows up within one interval.
 """
 
 import logging
@@ -31,6 +42,9 @@ LOCK_MINUTES = 15
 # The products web service carries no category, so imported products share one.
 CATEGORY_NAME, CATEGORY_SLUG = 'Uncategorised', 'uncategorised'
 UNIT_KEY = 'Sales unit'
+# LS Central items used for returns and other back-office entries, not for
+# sale. They are never imported, and hidden if they already were.
+SKIPPED_ITEMS = {'TRUCK SUNDRY', 'ITEMDEFAULT'}
 
 
 # ---------------------------------------------------------------------------
@@ -107,6 +121,12 @@ def apply_items(items, price_lines, now):
     created = updated = 0
 
     for item, number in zip(items, numbers):
+        if number.upper() in SKIPPED_ITEMS:
+            hidden = existing.get(number)
+            if hidden is not None and hidden.is_active:
+                hidden.is_active = False
+                hidden.save(update_fields=['is_active', 'updated_at'])
+            continue
         name = ' '.join(str(item.get('Description') or '').split())[:160]
         if not number or not name:
             continue
@@ -159,6 +179,42 @@ def apply_items(items, price_lines, now):
 # The schedule
 
 NOT_DUE = 'Not due yet.'
+NO_NEW = 'No new products.'
+
+
+def _price_interval():
+    return timedelta(minutes=max(10, int(getattr(settings, 'LS_CENTRAL_PRICE_INTERVAL_MINUTES', 30))))
+
+
+def prices_due(state, now):
+    return state.prices_refreshed_at is None or now - state.prices_refreshed_at >= _price_interval() - DUE_SLACK
+
+
+def refresh_prices(now):
+    """Update every synced product whose price on the price list changed.
+    Returns how many changed. Products dropped from the list keep their
+    last price, as in the nightly pass."""
+    lines_by_item = {}
+    for line in client.fetch_prices():
+        lines_by_item.setdefault(line.get('ProductNo'), []).append(line)
+    today = timezone.localdate(now)
+    changed = []
+    products = (Product.objects.filter(ls_synced_at__isnull=False)
+                .exclude(sku__in=SKIPPED_ITEMS).only('id', 'sku', 'price', 'specifications'))
+    for product in products.iterator():
+        lines = lines_by_item.get(product.sku)
+        if not lines:
+            continue
+        specs = product.specifications if isinstance(product.specifications, dict) else {}
+        price = _decimal(client.current_price(lines, specs.get(UNIT_KEY, ''), today))
+        if price is not None and product.price != price:
+            product.price = price
+            product.updated_at = now
+            changed.append(product)
+    # Only the changed rows are written, in small groups so the site's
+    # database is never held for long.
+    Product.objects.bulk_update(changed, ['price', 'updated_at'], batch_size=100)
+    return len(changed)
 # The scheduler checks every minute; allow for that much drift.
 DUE_SLACK = timedelta(seconds=30)
 
@@ -196,7 +252,9 @@ def status(state, now=None):
     window = f'{settings.LS_CENTRAL_WINDOW_START}–{settings.LS_CENTRAL_WINDOW_END}'
     schedule = (f'{settings.LS_CENTRAL_BATCH_SIZE} products every '
                 f'{settings.LS_CENTRAL_INTERVAL_MINUTES} minutes; all day for the first import, '
-                f'then between {window} (Samoa time) for nightly updates')
+                f'then between {window} (Samoa time) for nightly updates. '
+                f'New products are checked for every {settings.LS_CENTRAL_INTERVAL_MINUTES} minutes '
+                f'and prices refreshed every {int(_price_interval().total_seconds() // 60)} minutes, all day')
     if state.first_import_completed_at is None:
         stage = (f'First import: {state.pass_offset} products read so far. '
                  'Runs around the clock until every product is in.')
@@ -205,7 +263,9 @@ def status(state, now=None):
                  f'Tonight\'s update: {state.pass_offset} products checked so far.')
     else:
         stage = (f'First import finished {_when(state.first_import_completed_at, now)}. '
-                 'Now updating names and prices once a night.')
+                 'Now updating names once a night.')
+    if state.prices_refreshed_at is not None:
+        stage += f' Prices last refreshed {_when(state.prices_refreshed_at, now)}.'
 
     if not settings.LS_CENTRAL_ENABLED:
         return {'on': False, 'schedule': schedule, 'stage': stage,
@@ -234,6 +294,28 @@ def _acquire(now):
     free = Q(locked_until__isnull=True) | Q(locked_until__lt=now)
     return SyncState.objects.filter(pk=1).filter(free).update(
         locked_until=now + timedelta(minutes=LOCK_MINUTES)) == 1
+
+
+def _new_items(now, batch_size):
+    """Bring in products numbered after the highest synced one. Returns how
+    many were added.
+
+    Only ordinary item numbers (letters then digits, like AL10004831) count
+    towards the highest: LS Central also has a few named items such as
+    "TRUCK SUNDRY" that sort after them and would hide every new number.
+    They come back in each answer; the skipped ones are ignored and any
+    other named item is updated.
+    """
+    last = (Product.objects.filter(ls_synced_at__isnull=False, sku__regex=r'^[A-Za-z]*[0-9]+$')
+            .order_by('-sku').values_list('sku', flat=True).first())
+    if not last:
+        return 0
+    items = client.fetch_items_after(last, batch_size)
+    numbers = sorted(str(i.get('No') or '').strip() for i in items if i.get('No'))
+    if not numbers:
+        return 0
+    created, _ = apply_items(items, client.fetch_prices(numbers[0], numbers[-1]), now)
+    return created
 
 
 def _batch(state, now, batch_size, force=False):
@@ -279,19 +361,38 @@ def run_tick(now=None, force=False):
     missing = client.missing_settings()
     if missing:
         return f'LS Central is not set up yet; missing {", ".join(missing)}.'
+    state = SyncState.load()
+    new_only = False
     if not force:
-        state = SyncState.load()
-        if state.first_import_completed_at is not None and not in_window(now):
-            return 'Outside the sync window.'
         if not is_due(state, now):
             return NOT_DUE
+        # Outside the window only new products are fetched.
+        new_only = state.first_import_completed_at is not None and not in_window(now)
     if not _acquire(now):
         return 'Another sync is already running.'
 
     state = SyncState.load()
+    check_new = state.first_import_completed_at is not None
     state.last_run_at = now
+    previous_result = state.last_result
     try:
-        result = _batch(state, now, settings.LS_CENTRAL_BATCH_SIZE, force=force)
+        size = settings.LS_CENTRAL_BATCH_SIZE
+        result = '' if new_only else _batch(state, now, size, force=force)
+        notes = []
+        added = _new_items(now, size) if check_new else 0
+        if added:
+            state.products_created += added
+            notes.append(f'{added} new product{"s" if added != 1 else ""} added.')
+        if check_new and (force or prices_due(state, now)):
+            repriced = refresh_prices(now)
+            state.prices_refreshed_at = now
+            state.prices_updated += repriced
+            if repriced:
+                notes.append(f'{repriced} price{"s" if repriced != 1 else ""} updated.')
+        if notes:
+            result = ' '.join([result] + notes).strip()
+        elif new_only:
+            result = NO_NEW
         state.last_success_at = now
         state.last_error = ''
     except Exception as exc:  # recorded and retried on the next tick
@@ -300,7 +401,8 @@ def run_tick(now=None, force=False):
         state.last_error = str(exc)[:2000]
     finally:
         state.locked_until = None
-    state.last_result = result[:255]
+    # A quiet check keeps the last real result on the status page.
+    state.last_result = previous_result if result == NO_NEW else result[:255]
     state.save()
     return result
 

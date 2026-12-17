@@ -70,25 +70,84 @@ class PriceTests(TestCase):
 
 
 @override_settings(**CONFIGURED)
+@patch('lscentral.client.fetch_items_after', return_value=[])
 @patch('lscentral.client.fetch_prices')
 @patch('lscentral.client.fetch_items')
 class SyncTests(TestCase):
     def setUp(self):
         Brand.objects.create(name='Ah Liki Wholesale', slug='wholesale', tagline='t', description='d')
 
-    def test_after_first_import_does_nothing_outside_window(self, fetch, prices):
-        SyncState.objects.create(pk=1, first_import_completed_at=at(13, 20))
-        self.assertEqual(sync.run_tick(at(14, 10)), 'Outside the sync window.')
+    def test_outside_window_only_new_products_are_fetched(self, fetch, prices, after):
+        SyncState.objects.create(pk=1, first_import_completed_at=at(13, 20), last_result='Nightly update finished.')
+        # A named item sorts after the numbers but must not hide new ones.
+        sync.apply_items([item('AL10004831', 'Rice'), item('TRUCK SUNDRY', 'Truck sundry')], [], at(13, 20))
+        self.assertEqual(sync.run_tick(at(14, 10)), sync.NO_NEW)
+        fetch.assert_not_called()
+        after.assert_called_with('AL10004831', 2)
+        # A quiet check leaves the last real result on the status page.
+        self.assertEqual(SyncState.load().last_result, 'Nightly update finished.')
+
+        # A product added in LS Central arrives on the next tick, priced.
+        after.return_value = [item('AL10004832', 'Big Black Sacks Drum Liners 120Lx50packs')]
+        prices.return_value = [price('AL10004832', '45.00')]
+        self.assertEqual(sync.run_tick(at(14, 10, 5)), sync.NOT_DUE)
+        self.assertEqual(sync.run_tick(at(14, 10, 10)), '1 new product added.')
+        prices.assert_called_with('AL10004832', 'AL10004832')
+        liners = Product.objects.get(sku='AL10004832')
+        self.assertEqual(liners.price, Decimal('45.00'))
+        after.assert_called_with('AL10004831', 2)
+        sync.run_tick(at(14, 10, 20))
+        after.assert_called_with('AL10004832', 2)
         fetch.assert_not_called()
 
-    def test_first_import_runs_all_day(self, fetch, prices):
+    def test_returns_items_are_never_imported(self, fetch, prices, after):
+        prices.return_value = []
+        # One already imported before it was skipped is hidden, not deleted.
+        Product.objects.create(name='Itemdefault', sku='ITEMDEFAULT', brand=Brand.objects.get(),
+                               category=sync.Category.objects.create(name='U', slug='u'), description='x')
+        sync.apply_items([item('A1', 'Rice'), item('TRUCK SUNDRY', 'Truck sundry'),
+                          item('ITEMDEFAULT', 'Itemdefault')], [], at(14, 19))
+        self.assertFalse(Product.objects.filter(sku='TRUCK SUNDRY').exists())
+        self.assertFalse(Product.objects.get(sku='ITEMDEFAULT').is_active)
+        self.assertTrue(Product.objects.get(sku='A1').is_active)
+
+    def test_prices_refresh_every_30_minutes_all_day(self, fetch, prices, after):
+        SyncState.objects.create(pk=1, first_import_completed_at=at(13, 20))
+        sync.apply_items([item('A1', 'Rice'), item('A2', 'Sugar', unit='BAG')],
+                         [price('A1', '10.00'), price('A2', '3.50', unit='BAG')], at(13, 20))
+        # 11am, outside the nightly window: a price changed in LS Central.
+        prices.return_value = [price('A1', '12.00', start='2026-12-14'), price('A1', '10.00'),
+                               price('A2', '3.50', unit='BAG')]
+        self.assertEqual(sync.run_tick(at(14, 11)), '1 price updated.')
+        prices.assert_called_with()  # the whole price list
+        self.assertEqual(Product.objects.get(sku='A1').price, Decimal('12.00'))
+        self.assertEqual(Product.objects.get(sku='A2').price, Decimal('3.50'))
+        state = SyncState.load()
+        self.assertEqual((state.prices_refreshed_at, state.prices_updated), (at(14, 11), 1))
+
+        # Ten and twenty minutes later only new products are checked.
+        prices.reset_mock()
+        sync.run_tick(at(14, 11, 10))
+        sync.run_tick(at(14, 11, 20))
+        prices.assert_not_called()
+        # Thirty minutes on, the prices are read again; nothing changed.
+        self.assertEqual(sync.run_tick(at(14, 11, 30)), sync.NO_NEW)
+        prices.assert_called_once_with()
+
+    def test_no_new_product_check_before_the_first_import(self, fetch, prices, after):
+        prices.return_value = []
+        fetch.return_value = [item('A1', 'Rice'), item('A2', 'Sugar')]
+        sync.run_tick(at(14, 10))
+        after.assert_not_called()
+
+    def test_first_import_runs_all_day(self, fetch, prices, after):
         prices.return_value = []
         fetch.return_value = [item('A1', 'Rice'), item('A2', 'Sugar')]
         sync.run_tick(at(14, 10))
         sync.run_tick(at(14, 10, 10))
         self.assertEqual(fetch.call_count, 2)
 
-    def test_first_import_one_batch_per_tick_then_one_pass_a_night(self, fetch, prices):
+    def test_first_import_one_batch_per_tick_then_one_pass_a_night(self, fetch, prices, after):
         fetch.side_effect = [
             [item('A1', 'Rice 25kg'), item('A2', 'Sugar 1kg', unit='BAG')],
             [item('A3', 'Flour 10kg')],
@@ -125,7 +184,7 @@ class SyncTests(TestCase):
         self.assertEqual(Product.objects.get(sku='A2').price, Decimal('3.50'))
         self.assertEqual(Product.objects.count(), 3)
 
-    def test_failure_is_recorded_and_retried(self, fetch, prices):
+    def test_failure_is_recorded_and_retried(self, fetch, prices, after):
         prices.return_value = []
         fetch.side_effect = [RuntimeError('timeout'), [item('A1', 'Rice')]]
         self.assertIn('Failed', sync.run_tick(at(14, 19)))
@@ -135,17 +194,17 @@ class SyncTests(TestCase):
         sync.run_tick(at(14, 19, 10))
         self.assertEqual(Product.objects.count(), 1)
 
-    def test_locked_sync_is_skipped(self, fetch, prices):
+    def test_locked_sync_is_skipped(self, fetch, prices, after):
         SyncState.objects.create(pk=1, locked_until=at(14, 19, 5))
         self.assertEqual(sync.run_tick(at(14, 19)), 'Another sync is already running.')
         fetch.assert_not_called()
 
     @override_settings(LS_CENTRAL_CLIENT_SECRET='')
-    def test_not_configured(self, fetch, prices):
+    def test_not_configured(self, fetch, prices, after):
         self.assertIn('LS_CENTRAL_CLIENT_SECRET', sync.run_tick(at(14, 19)))
         fetch.assert_not_called()
 
-    def test_one_batch_per_interval(self, fetch, prices):
+    def test_one_batch_per_interval(self, fetch, prices, after):
         prices.return_value = []
         fetch.return_value = [item('A1', 'Rice'), item('A2', 'Sugar')]
         sync.run_tick(at(14, 19))

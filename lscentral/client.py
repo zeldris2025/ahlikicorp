@@ -155,13 +155,30 @@ def fetch_items(skip, top):
     })
 
 
-def fetch_prices(first_no, last_no):
+def fetch_items_after(last_no, top):
+    """Products numbered after last_no, in item-number order: new items,
+    since LS Central numbers them in sequence."""
+    _, name = company()
+    service = settings.LS_CENTRAL_ITEMS_SERVICE
+    url = f'{base_url()}/ODataV4/Company({urllib.parse.quote(_quote(name))})/{service}'
+    return _get(url, {
+        '$filter': f'No gt {_quote(last_no)}',
+        '$select': 'No,Description,Sales_Unit_of_Measure,Unit_Cost',
+        '$orderby': 'No',
+        '$top': top,
+    })
+
+
+def fetch_prices(first_no=None, last_no=None):
     """Price list lines for the items numbered first_no..last_no, from the
-    configured price list."""
+    configured price list; with no range, the whole list (about 5,400 lines,
+    6 requests of 1,000, a few seconds). The API has no "last changed" date,
+    so a refresh has to read the whole list."""
     company_id, _ = company()
     url = f'{base_url()}/api/{settings.LS_CENTRAL_PRICES_API}/companies({company_id})/priceListLines'
-    flt = (f'PriceListCode eq {_quote(settings.LS_CENTRAL_PRICE_LIST)} '
-           f'and ProductNo ge {_quote(first_no)} and ProductNo le {_quote(last_no)}')
+    flt = f'PriceListCode eq {_quote(settings.LS_CENTRAL_PRICE_LIST)}'
+    if first_no is not None:
+        flt += f' and ProductNo ge {_quote(first_no)} and ProductNo le {_quote(last_no)}'
     lines, skip, page = [], 0, 1000
     while True:
         rows = _get(url, {

@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 CHECK_SECONDS = 60
 # Results not worth a log line every minute.
-QUIET = {'Outside the sync window.', sync.NOT_DUE}
+QUIET = {'Outside the sync window.', sync.NOT_DUE, sync.NO_NEW}
 
 _started = False
 _start_lock = threading.Lock()
