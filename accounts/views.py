@@ -4,6 +4,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.contrib.auth.models import User
 from django.utils.http import url_has_allowed_host_and_scheme
+from .backends import is_locked
 from .email import notify_staff_of_application, send_application_received
 from .forms import CustomerApplicationForm, UserProfileForm, UserUpdateForm
 from .models import CustomerApplication, UserProfile
@@ -66,11 +67,13 @@ def login_view(request):
         return redirect('core:home')
 
     if request.method == 'POST':
-        user = _resolve_login(
-            request.POST.get('email'),
-            request.POST.get('password'),
-            request,
-        )
+        identifier = (request.POST.get('email') or '').strip()
+        if is_locked(request, identifier):
+            messages.error(request, 'Too many failed attempts. Please wait 15 minutes and try again, '
+                                    'or contact us if you have forgotten your password.')
+            return render(request, 'accounts/login.html', {'next': request.GET.get('next', '')})
+
+        user = _resolve_login(identifier, request.POST.get('password'), request)
 
         if user is not None:
             login(request, user)

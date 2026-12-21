@@ -14,6 +14,8 @@ from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
+from core.client_ip import client_ip
+
 from .email import notify_agents_of_new_chat
 from .models import Conversation, Message
 from .serializers import conversation_dict, message_dict
@@ -34,8 +36,7 @@ def read_json(request):
 
 
 def _client_ip(request):
-    forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    return forwarded.split(',')[0].strip() or request.META.get('REMOTE_ADDR', '')
+    return client_ip(request)
 
 
 def _session_conversation(request):

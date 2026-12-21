@@ -1,6 +1,8 @@
 from django.db import models
 from django.contrib.auth.models import User
 
+from .storage import application_document_storage
+
 class UserProfile(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
     company = models.CharField(max_length=255, blank=True, help_text="Company name for B2B users")
@@ -55,6 +57,7 @@ class CustomerApplication(models.Model):
     document = models.FileField(
         'business licence or ID',
         upload_to=application_document_path,
+        storage=application_document_storage,
         help_text='Business licence, company registration or a photo ID.',
     )
 

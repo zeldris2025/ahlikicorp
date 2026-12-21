@@ -2,7 +2,7 @@ from django.contrib import messages
 from django.shortcuts import redirect
 from django.views.generic import CreateView, DetailView
 
-from accounts.permissions import VerifiedCustomerMixin
+from accounts.permissions import VerifiedCustomerMixin, is_finance
 
 from .email import notify_finance_team, send_quote_confirmation_email
 from .forms import QuoteRequestForm
@@ -27,3 +27,10 @@ class QuoteConfirmationView(VerifiedCustomerMixin, DetailView):
     model = Quote
     template_name = 'quotes/confirmation.html'
     context_object_name = 'quote'
+
+    def get_queryset(self):
+        # Quote numbers count up, so without this anyone signed in could read
+        # other customers' quotes by changing the number in the address.
+        if is_finance(self.request.user):
+            return Quote.objects.all()
+        return Quote.objects.filter(customer=self.request.user)

@@ -22,6 +22,7 @@ urlpatterns = [
     path('applications/', account_views.ApplicationListView.as_view(), name='application_list'),
     path('applications/<int:pk>/', account_views.ApplicationDetailView.as_view(), name='application_detail'),
     path('applications/<int:pk>/decide/', account_views.application_decide, name='application_decide'),
+    path('application-documents/<path:path>', account_views.application_document, name='application_document'),
 
     path('export/', manage_views.ExportView.as_view(), name='export'),
     path('export/all.zip', manage_views.export_all, name='export_all'),

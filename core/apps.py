@@ -6,4 +6,4 @@ class CoreConfig(AppConfig):
     name = 'core'
 
     def ready(self):
-        from . import signals  # noqa: F401  (registers cache invalidation)
+        from . import checks, signals  # noqa: F401  (registers startup checks and cache invalidation)

@@ -13,9 +13,10 @@ class ProductSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Product
+        # This API is public, so cost prices stay out of it.
         fields = ('id', 'name', 'slug', 'sku', 'brand', 'brand_name', 'category', 'category_name',
                   'description', 'image', 'gallery', 'is_exclusive', 'is_active', 'stock_quantity',
-                  'cost_price', 'specifications', 'created_at')
+                  'specifications', 'created_at')
         read_only_fields = ('id', 'created_at', 'slug')
 
 class CategorySerializer(serializers.ModelSerializer):

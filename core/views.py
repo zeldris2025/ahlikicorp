@@ -8,6 +8,7 @@ from django.contrib import messages
 from django.core.cache import cache
 from .models import Location, ContactMessage, NewsletterSubscriber
 from .forms import ContactForm, NewsletterForm
+from .client_ip import client_ip
 from .notifications import notify_contact_message
 from products.models import Brand, ExclusiveBrand
 
@@ -199,7 +200,7 @@ def contact_view(request):
         form = ContactForm(
             request.POST,
             captcha_token=request.POST.get('g-recaptcha-response'),
-            remote_ip=request.META.get('REMOTE_ADDR'),
+            remote_ip=client_ip(request),
         )
         if form.is_valid():
             message = form.save()
@@ -214,14 +215,23 @@ def contact_view(request):
         'recaptcha_site_key': settings.RECAPTCHA_SITE_KEY,
     })
 
+def _back(request):
+    """The page the visitor came from, but only if it is on this site."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+    referer = request.META.get('HTTP_REFERER', '')
+    if referer and url_has_allowed_host_and_scheme(
+            referer, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return referer
+    return 'core:home'
+
+
 def newsletter_subscribe(request):
     if request.method == 'POST':
         form = NewsletterForm(request.POST)
         if form.is_valid():
             form.save()
             messages.success(request, 'Successfully subscribed to our newsletter!')
-            return redirect(request.META.get('HTTP_REFERER', 'core:home'))
         else:
             messages.error(request, 'This email is already subscribed.')
-            return redirect(request.META.get('HTTP_REFERER', 'core:home'))
+        return redirect(_back(request))
     return redirect('core:home')

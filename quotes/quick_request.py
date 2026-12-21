@@ -18,6 +18,7 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_GET, require_POST
 
 from core.captcha import verify_recaptcha
+from core.client_ip import client_ip
 from core.notifications import customer_prices_visible
 
 from .email import notify_finance_team, send_quote_confirmation_email
@@ -99,8 +100,7 @@ def product_suggest(request):
 
 
 def _client_ip(request):
-    forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    return forwarded.split(',')[0].strip() or request.META.get('REMOTE_ADDR', '')
+    return client_ip(request)
 
 
 @require_POST

@@ -12,6 +12,15 @@ class QuoteItemSerializer(serializers.ModelSerializer):
         model = QuoteItem
         fields = ('id', 'product', 'product_id', 'quantity', 'unit_price', 'line_total', 'margin')
 
+    def to_representation(self, instance):
+        # The margin reveals our cost price: staff only.
+        data = super().to_representation(instance)
+        request = self.context.get('request')
+        from accounts.permissions import is_finance
+        if request is None or not is_finance(request.user):
+            data.pop('margin', None)
+        return data
+
 class QuoteSerializer(serializers.ModelSerializer):
     items = QuoteItemSerializer(many=True, read_only=True)
     customer_email = serializers.CharField(source='customer.email', read_only=True)

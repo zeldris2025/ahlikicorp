@@ -190,6 +190,9 @@ if DATABASES['default'].get('ENGINE') == 'django.db.backends.sqlite3':
 # Password validation
 # https://docs.djangoproject.com/en/2.2/ref/settings/#auth-password-validators
 
+# Limits wrong-password attempts on the login page and Django Admin.
+AUTHENTICATION_BACKENDS = ['accounts.backends.ThrottledModelBackend']
+
 AUTH_PASSWORD_VALIDATORS = [
     {
         'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',

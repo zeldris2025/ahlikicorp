@@ -91,3 +91,27 @@ def application_decide(request, pk):
         messages.error(request, 'No decision was given.')
 
     return redirect('manage:application_list')
+
+
+def application_document(request, path):
+    """An applicant's licence or ID: administrators only, never public.
+
+    Also open to anyone allowed to view applications in Django Admin.
+    """
+    from django.conf import settings
+    from django.contrib.auth.views import redirect_to_login
+    from django.core.exceptions import PermissionDenied
+    from django.http import Http404
+    from django.views.static import serve
+
+    from core.media import is_private
+
+    if not request.user.is_authenticated:
+        return redirect_to_login(request.get_full_path())
+    if not (is_admin(request.user) or request.user.has_perm('accounts.view_customerapplication')):
+        raise PermissionDenied('Application documents are restricted to administrators.')
+    if not is_private(path):
+        raise Http404
+    response = serve(request, path, document_root=settings.MEDIA_ROOT)
+    response['Cache-Control'] = 'private, no-store'
+    return response

@@ -1,17 +1,27 @@
 from rest_framework import viewsets
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import SAFE_METHODS, BasePermission, IsAuthenticated
+
+from accounts.permissions import is_finance
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from .models import Quote
 from .serializers import QuoteSerializer
 
+class FinanceOrReadOnly(BasePermission):
+    """Customers may read their own quotes; only Finance and Admin may
+    create, change, delete or mark them quoted, accepted or rejected."""
+
+    def has_permission(self, request, view):
+        return request.method in SAFE_METHODS or is_finance(request.user)
+
+
 class QuoteViewSet(viewsets.ModelViewSet):
     serializer_class = QuoteSerializer
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, FinanceOrReadOnly]
 
     def get_queryset(self):
         user = self.request.user
-        if user.groups.filter(name__in=['Finance', 'Admin']).exists():
+        if is_finance(user):
             return Quote.objects.all().select_related('customer', 'delivery_location').prefetch_related('items')
         return user.quotes.all().select_related('customer', 'delivery_location').prefetch_related('items')
 
