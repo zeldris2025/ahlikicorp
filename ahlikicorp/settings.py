@@ -15,6 +15,7 @@ https://docs.djangoproject.com/en/2.2/ref/settings/
 """
 
 import os
+import re
 import socket
 from pathlib import Path
 
@@ -409,6 +410,16 @@ SHOW_ASSISTANT = os.getenv('SHOW_ASSISTANT', 'True').lower() == 'true'
 RECAPTCHA_ENABLED = os.getenv('RECAPTCHA_ENABLED', 'True').lower() == 'true'
 RECAPTCHA_SITE_KEY = os.getenv('RECAPTCHA_SITE_KEY', '6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI')
 RECAPTCHA_SECRET_KEY = os.getenv('RECAPTCHA_SECRET_KEY', '6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe')
+
+# Google Analytics 4. GOOGLE_ANALYTICS_ID is the property's measurement ID
+# (G-XXXXXXXXXX, from Admin > Data streams in analytics.google.com). It is
+# public (it appears in every page's source), so the live one is the default;
+# GOOGLE_ANALYTICS_ID= (empty) loads no tracking code, e.g. on a test copy.
+# Anything that is not a measurement ID is ignored. Staff accounts are never
+# tracked, so the team's own visits do not count as customers.
+GOOGLE_ANALYTICS_ID = os.getenv('GOOGLE_ANALYTICS_ID', 'G-MYMLV5JLC6').strip().upper()
+if not re.fullmatch(r'G-[A-Z0-9]+', GOOGLE_ANALYTICS_ID):
+    GOOGLE_ANALYTICS_ID = ''
 
 # Absolute URL used in emails, which have no request to build links from.
 # Also the base of canonical and share-preview links on every page.

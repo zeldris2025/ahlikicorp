@@ -64,6 +64,8 @@ def site_contact(request):
         'site_base_url': getattr(settings, 'SITE_BASE_URL', ''),
         'recaptcha_enabled': getattr(settings, 'RECAPTCHA_ENABLED', True),
         'recaptcha_site_key': getattr(settings, 'RECAPTCHA_SITE_KEY', ''),
+        # Visitor tracking; see GOOGLE_ANALYTICS_ID.
+        'google_analytics_id': getattr(settings, 'GOOGLE_ANALYTICS_ID', ''),
     }
 
 

@@ -17,6 +17,16 @@
     <meta name="twitter:card" content="summary_large_image">
     <link rel="icon" type="image/png" href="{% static 'images/ahliki_logo.png' %}">
     <title>{% block title %}Ah Liki Investment Corporation{% endblock %}</title>
+    {% if google_analytics_id and not user.is_staff %}
+    {# Google Analytics 4; see GOOGLE_ANALYTICS_ID in settings.py, which only lets through G-XXXX IDs. #}
+    <script async src="https://www.googletagmanager.com/gtag/js?id={{ google_analytics_id }}"></script>
+    <script>
+        window.dataLayer = window.dataLayer || [];
+        function gtag(){dataLayer.push(arguments);}
+        gtag('js', new Date());
+        gtag('config', '{{ google_analytics_id }}');
+    </script>
+    {% endif %}
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
     <style>
