@@ -82,6 +82,20 @@ styles from base.html; the live chat version is parked in assistant.html.
     .qa-done { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; padding: 1.5rem; text-align: center; background: #f8fafb; }
     .qa-done-icon { display: grid; place-items: center; width: 3.2rem; height: 3.2rem; border-radius: 999px; background: #dcfce7; color: #16a34a; }
     .qa-done-icon svg { width: 1.6rem; height: 1.6rem; }
+    /* Step 2 splits the panel: the order on top, the contact form below,
+       each half scrolling on its own. */
+    .assistant-form.qa-split { padding: 0; gap: 0; overflow: hidden; }
+    .qa-half { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: .9rem 1rem; display: flex; flex-direction: column; gap: .65rem; }
+    .qa-summary { background: #fff; border-bottom: 1px solid #dbe4e8; gap: .5rem; }
+    .qa-summary-head { display: flex; justify-content: space-between; align-items: baseline; gap: .5rem; }
+    .qa-summary-list { margin: 0; padding: 0; list-style: none; }
+    .qa-summary-list li { display: flex; justify-content: space-between; align-items: baseline; gap: .75rem; padding: .5rem 0; border-bottom: 1px solid #eef2f5; font-size: .84rem; }
+    .qa-summary-list li:last-child { border-bottom: 0; }
+    .qa-summary-name { min-width: 0; font-weight: 600; color: #0f172a; line-height: 1.3; overflow-wrap: anywhere; }
+    .qa-summary-meta { display: block; font-size: .74rem; font-weight: 500; color: #64748b; margin-top: .1rem; }
+    .qa-summary-total { flex: none; font-weight: 700; color: #0f172a; white-space: nowrap; }
+    .qa-summary-total.is-none { font-weight: 500; font-size: .76rem; color: #94a3b8; }
+    .qa-split .qa-actions { position: static; margin: 0; }
     .qa-ref { font-family: 'Poppins', sans-serif; font-size: 1.1rem; font-weight: 800; color: #0f172a; letter-spacing: .03em; }
 </style>
 
@@ -206,7 +220,42 @@ styles from base.html; the live chat version is parked in assistant.html.
         </form>
 
         <!-- Step 2: who are you? -->
-        <form class="assistant-form" x-show="step === 2" @submit.prevent="submit()" novalidate>
+        <form class="assistant-form qa-split" x-show="step === 2" @submit.prevent="submit()" novalidate>
+            <!-- Top half: the order so far -->
+            <div class="qa-half qa-summary" aria-label="Your order">
+                <div class="qa-summary-head">
+                    <p class="qa-title" x-text="'Your order (' + orderLines().length + (orderLines().length === 1 ? ' item)' : ' items)')"></p>
+                    <button type="button" class="assistant-link" @click="step = 1">Edit</button>
+                </div>
+                <ul class="qa-summary-list">
+                    <template x-for="row in orderLines()" :key="row.id">
+                        <li>
+                            <span class="qa-summary-name">
+                                <span x-text="row.item.trim()"></span>
+                                <span class="qa-summary-meta">
+                                    <span x-text="'Qty ' + Math.max(1, parseInt(row.qty) || 1)"></span>{% if show_prices %}<span x-show="row.product && row.price" x-text="' × ' + money(row.price)"></span>{% endif %}
+                                </span>
+                            </span>
+                            {% if show_prices %}
+                            <span class="qa-summary-total" :class="row.product && row.price ? '' : 'is-none'"
+                                  x-text="row.product && row.price ? money(lineTotal(row)) : 'Price on request'"></span>
+                            {% endif %}
+                        </li>
+                    </template>
+                </ul>
+                {% if show_prices %}
+                <template x-if="estimate() > 0">
+                    <div class="qa-estimate">
+                        <span class="qa-estimate-label" x-text="unpricedCount() ? 'Estimate (priced items)' : 'Estimate'"></span>
+                        <span class="qa-estimate-total" x-text="money(estimate())"></span>
+                    </div>
+                </template>
+                <p class="qa-gst">Prices are exclusive of GST. Your quote confirms the final amount.</p>
+                {% endif %}
+            </div>
+
+            <!-- Bottom half: contact details -->
+            <div class="qa-half">
             <p class="qa-title">Where should we send your quote?</p>
 
             <label class="assistant-field">
@@ -239,6 +288,7 @@ styles from base.html; the live chat version is parked in assistant.html.
             </div>
             {% endif %}
             <p class="assistant-form-error" x-show="errors.form" x-text="errors.form"></p>
+            </div>
 
             <div class="qa-actions">
                 <button type="button" class="qa-back" @click="step = 1">Back</button>
@@ -382,6 +432,11 @@ document.addEventListener('alpine:init', () => {
         // Filled rows with no price to add: free text, or a product we have no price for.
         unpricedCount() {
             return this.items.filter((r) => r.item.trim() && !(r.product && r.price)).length;
+        },
+
+        // The rows shown in the step 2 summary: everything with text typed in.
+        orderLines() {
+            return this.items.filter((r) => r.item.trim());
         },
 
         removeRow(i) { this.items.splice(i, 1); },
