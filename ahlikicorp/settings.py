@@ -397,9 +397,9 @@ EMPLOYMENT_URL = os.getenv(
     'https://ahliki-sms-dweaabg2cudvc0fq.austriaeast-01.azurewebsites.net/career-connect/',
 )
 
-# The floating "Request a quote" widget on every page. Set SHOW_ASSISTANT=False
-# to hide it.
-SHOW_ASSISTANT = os.getenv('SHOW_ASSISTANT', 'True').lower() == 'true'
+# The floating "Request a quote" widget on every page. Hidden for now; set
+# SHOW_ASSISTANT=True to show it again.
+SHOW_ASSISTANT = os.getenv('SHOW_ASSISTANT', 'False').lower() == 'true'
 
 # reCAPTCHA v2 ("I'm not a robot" checkbox) on the contact form. Register the
 # site at https://www.google.com/recaptcha/admin and set both keys. The
