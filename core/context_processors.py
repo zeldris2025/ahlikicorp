@@ -199,3 +199,10 @@ def current_view(request):
     if match is None:
         return {'view_name': '', 'view_namespace': ''}
     return {'view_name': match.view_name or '', 'view_namespace': match.namespace or ''}
+
+
+def idle_sign_out(request):
+    """Used by components/idle_sign_out.html; see SESSION_IDLE_SECONDS."""
+    from django.conf import settings
+
+    return {'session_idle_seconds': settings.SESSION_IDLE_SECONDS}

@@ -1,9 +1,16 @@
+from urllib.parse import urlencode
+
 from django.shortcuts import render, redirect
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.contrib.auth.models import User
+from django.http import JsonResponse
+from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.cache import never_cache
+
+from core.middleware import IDLE_MESSAGE
 from .backends import is_locked
 from .email import notify_staff_of_application, send_application_received
 from .forms import CustomerApplicationForm, UserProfileForm, UserUpdateForm
@@ -121,9 +128,25 @@ def register_submitted_view(request):
     return render(request, 'accounts/register_submitted.html', {'application': application})
 
 def logout_view(request):
+    if request.GET.get('idle'):
+        # Sent here by components/idle_sign_out.html. Signing in again returns
+        # to the same page; login_view checks that ``next`` is on this site.
+        if request.user.is_authenticated:  # else the middleware has said so
+            logout(request)
+            messages.info(request, IDLE_MESSAGE)
+        return redirect(reverse('accounts:login') + '?' + urlencode({'next': request.GET.get('next', '')}))
+
     logout(request)
     messages.success(request, 'You have been logged out.')
     return redirect('core:home')
+
+@never_cache
+def keepalive_view(request):
+    """Called while the user is typing or scrolling on a page.
+
+    IdleSignOutMiddleware has already recorded the activity by this point.
+    """
+    return JsonResponse({'signed_in': request.user.is_authenticated})
 
 @login_required
 def profile_view(request):

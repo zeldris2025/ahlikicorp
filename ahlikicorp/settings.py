@@ -145,6 +145,8 @@ MIDDLEWARE = [
     'accounts.middleware.AdminMFAMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    # Signs inactive users out. After messages, so it can say why.
+    'core.middleware.IdleSignOutMiddleware',
 ]
 
 ROOT_URLCONF = 'ahlikicorp.urls'
@@ -167,6 +169,7 @@ TEMPLATES = [
                 'core.context_processors.quote_basket',
                 'core.context_processors.site_assistant',
                 'core.context_processors.current_view',
+                'core.context_processors.idle_sign_out',
             ],
         },
     },
@@ -266,6 +269,9 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 LOGIN_URL = 'accounts:login'
 LOGIN_REDIRECT_URL = 'core:home'
 LOGOUT_REDIRECT_URL = 'core:home'
+# Signed-in users are signed out after this long without touching the site, and
+# when they close the browser. See core.middleware.IdleSignOutMiddleware.
+SESSION_IDLE_SECONDS = int(os.getenv('SESSION_IDLE_SECONDS', '180'))
 
 EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
 EMAIL_HOST = os.getenv('EMAIL_HOST', '')

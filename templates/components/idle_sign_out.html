@@ -1,0 +1,67 @@
+{% comment %}
+Signs the user out after session_idle_seconds without mouse, keyboard, touch or
+scrolling. Tabs share one clock through localStorage, so working in one tab
+keeps the others signed in. The server enforces the same limit by itself; see
+core.middleware.IdleSignOutMiddleware.
+{% endcomment %}
+{% if user.is_authenticated %}
+<script>
+(function () {
+    const LIMIT = {{ session_idle_seconds|stringformat:"d" }} * 1000;
+    const PING_EVERY = Math.min(30000, LIMIT / 4);
+    const KEY = 'ahliki-last-activity';
+    let lastActive = Date.now();
+    let lastPing = lastActive;
+    let leaving = false;
+
+    function latest() {
+        try { return Math.max(lastActive, Number(localStorage.getItem(KEY)) || 0); }
+        catch (e) { return lastActive; }
+    }
+
+    function record() {
+        lastActive = Date.now();
+        try { localStorage.setItem(KEY, lastActive); } catch (e) { /* this tab only */ }
+    }
+
+    function signOut() {
+        if (leaving) return;
+        leaving = true;
+        location.replace('{% url "accounts:logout" %}?idle=1&next=' +
+            encodeURIComponent(location.pathname + location.search));
+    }
+
+    // True when time is up. Checked before counting new activity, so moving
+    // the mouse after the computer wakes up does not revive the session.
+    function expired() {
+        if (Date.now() - latest() < LIMIT) return false;
+        signOut();
+        return true;
+    }
+
+    function onActivity() {
+        if (leaving || Date.now() - lastActive < 1000 || expired()) return;
+        record();
+    }
+
+    async function tick() {
+        if (leaving || expired()) return;
+        if (lastActive <= lastPing || Date.now() - lastPing < PING_EVERY) return;
+        lastPing = Date.now();
+        try {
+            const res = await fetch('{% url "accounts:keepalive" %}', { headers: { Accept: 'application/json' } });
+            if (res.ok && (await res.json()).signed_in === false) signOut();
+        } catch (e) { /* offline; the next tick tries again */ }
+    }
+
+    record();
+    ['mousemove', 'mousedown', 'keydown', 'input', 'wheel', 'scroll', 'touchstart'].forEach(function (name) {
+        window.addEventListener(name, onActivity, { passive: true, capture: true });
+    });
+    // Timers sleep in hidden tabs, so check at once on return.
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) tick(); });
+    window.addEventListener('pageshow', function (e) { if (e.persisted) { leaving = false; tick(); } });
+    setInterval(tick, 5000);
+})();
+</script>
+{% endif %}

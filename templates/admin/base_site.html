@@ -1,5 +1,5 @@
 {% extends "admin/base.html" %}
-{% comment %}Django's own base_site.html, plus the "Import / export data" link for superusers.{% endcomment %}
+{% comment %}Django's own base_site.html, plus the "Import / export data" link for superusers and the inactivity sign-out.{% endcomment %}
 
 {% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:_('Django site admin') }}{% endblock %}
 
@@ -9,6 +9,8 @@
   {% include "admin/color_theme_toggle.html" %}
 {% endif %}
 {% endblock %}
+
+{% block extrahead %}{{ block.super }}{% include 'components/idle_sign_out.html' %}{% endblock %}
 
 {% block nav-global %}
 {% if user.is_superuser %}

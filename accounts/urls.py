@@ -32,4 +32,5 @@ urlpatterns = [
         ),
         name='password_change_done',
     ),
+    path('keepalive/', views.keepalive_view, name='keepalive'),
 ]
