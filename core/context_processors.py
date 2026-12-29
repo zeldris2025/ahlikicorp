@@ -203,6 +203,7 @@ def current_view(request):
 
 def idle_sign_out(request):
     """Used by components/idle_sign_out.html; see SESSION_IDLE_SECONDS."""
-    from django.conf import settings
+    from core.middleware import idle_seconds_for
 
-    return {'session_idle_seconds': settings.SESSION_IDLE_SECONDS}
+    match = getattr(request, 'resolver_match', None)
+    return {'session_idle_seconds': idle_seconds_for(match.view_name if match else '')}

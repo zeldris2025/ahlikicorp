@@ -8,6 +8,7 @@ from django.contrib.auth.models import Group, User
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django_otp.oath import totp
 
 from core.test_security import PLAIN_STATIC
 
@@ -65,6 +66,34 @@ class IdleSignOutTests(TestCase):
         self.assertRedirects(response, reverse('accounts:login') + '?next=%2Faccounts%2Fprofile%2F')
         self.assertFalse(self.signed_in())
         self.assertEqual(self.client.get(reverse('accounts:keepalive')).json(), {'signed_in': False})
+
+    def test_two_step_setup_allows_fifteen_minutes(self):
+        setup = reverse('accounts:mfa_setup')
+        self.client.force_login(User.objects.create_superuser('boss', password='correct-horse-9'))
+        self.assertContains(self.get_at(0, setup), 'const LIMIT = 900 * 1000')
+        key = self.client.session['mfa_setup_key']
+        # Still signed in, with the same QR code, after a while on the phone.
+        self.assertEqual(self.get_at(890, setup).status_code, 200)
+        self.assertEqual(self.client.session['mfa_setup_key'], key)
+        self.get_at(1700, reverse('accounts:keepalive'))
+        self.assertTrue(self.signed_in())
+        # The phone's clock has moved on as well.
+        phone_code = f'{totp(bytes.fromhex(key), t0=-1750):06d}'
+        with mock.patch('core.middleware.time.time', return_value=self.start + 1750):
+            response = self.client.post(setup, {'code': phone_code})
+        self.assertContains(response, 'Save your recovery codes')
+        self.assertContains(response, 'const LIMIT = 900 * 1000')
+        # Back to three minutes as soon as they move on.
+        response = self.get_at(2600, self.profile)
+        self.assertContains(response, 'const LIMIT = 180 * 1000')
+        self.get_at(2780, self.profile)
+        self.assertFalse(self.signed_in())
+
+    def test_two_step_setup_still_ends(self):
+        self.client.force_login(User.objects.create_superuser('boss', password='correct-horse-9'))
+        self.get_at(0, reverse('accounts:mfa_setup'))
+        self.get_at(900, reverse('accounts:mfa_setup'))
+        self.assertFalse(self.signed_in())
 
     def test_visitors_are_left_alone(self):
         response = self.client.get(reverse('core:home'))

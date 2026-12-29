@@ -136,7 +136,7 @@ The home page now features a stunning brands showcase with:
 - **XSS Protection**: Template escaping + Content Security Policy
 - **Permission-Based Access**: Finance/Admin views protected by group permissions
 - **Secure Headers**: HSTS, X-Frame-Options, X-Content-Type-Options configured
-- **Session Security**: Secure cookies in production; users are signed out after 3 minutes of inactivity and when the browser closes
+- **Session Security**: Secure cookies in production; users are signed out after 3 minutes of inactivity (15 while an admin sets up two-step verification) and when the browser closes
 
 ---
 

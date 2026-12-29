@@ -40,6 +40,15 @@ IDLE_MESSAGE = 'You were signed out because you were inactive. Please sign in ag
 # active, or a page left open on the chat inbox would never sign out.
 BACKGROUND_VIEWS = {'chat:poll', 'chat:api_list', 'chat:api_detail'}
 
+# Shows the QR code and then, at the same address, the recovery codes.
+MFA_SETUP_VIEW = 'accounts:mfa_setup'
+
+
+def idle_seconds_for(view_name):
+    if view_name == MFA_SETUP_VIEW:
+        return settings.MFA_SETUP_IDLE_SECONDS
+    return settings.SESSION_IDLE_SECONDS
+
 
 class IdleSignOutMiddleware:
     """Sign users out after SESSION_IDLE_SECONDS without activity.
@@ -53,6 +62,8 @@ class IdleSignOutMiddleware:
     """
 
     ACTIVITY_KEY = 'last_activity'
+    # Set while the page last opened is the two-step set-up, which allows longer.
+    MFA_SETUP_KEY = 'idle_on_mfa_setup'
     # Do not save the session again for every request in a burst.
     SAVE_EVERY = 10
 
@@ -68,21 +79,33 @@ class IdleSignOutMiddleware:
     def check(self, request):
         now = int(time.time())
         last = request.session.get(self.ACTIVITY_KEY)
+        view_name = self.view_name(request)
+        # The limit of the page they have been on, not the one they ask for now.
+        limit = idle_seconds_for(MFA_SETUP_VIEW if request.session.get(self.MFA_SETUP_KEY) else '')
         if last is None:
             # Just signed in, or signed in before this was introduced.
             request.session.set_expiry(0)
             request.session[self.ACTIVITY_KEY] = now
-        elif now - last >= settings.SESSION_IDLE_SECONDS:
+        elif now - last >= limit:
             # The request carries on as an anonymous visitor's: public pages
             # still open and private ones ask for a sign-in.
             logout(request)
             messages.info(request, IDLE_MESSAGE)
-        elif now - last >= self.SAVE_EVERY and not self.is_background(request):
+            return
+        elif now - last >= self.SAVE_EVERY and view_name not in BACKGROUND_VIEWS:
             request.session[self.ACTIVITY_KEY] = now
 
+        if view_name == MFA_SETUP_VIEW:
+            if not request.session.get(self.MFA_SETUP_KEY):
+                request.session[self.MFA_SETUP_KEY] = True
+        elif view_name and view_name not in BACKGROUND_VIEWS and view_name != 'accounts:keepalive':
+            # They have opened another page, so the usual limit is back.
+            if self.MFA_SETUP_KEY in request.session:
+                del request.session[self.MFA_SETUP_KEY]
+
     @staticmethod
-    def is_background(request):
+    def view_name(request):
         try:
-            return resolve(request.path_info).view_name in BACKGROUND_VIEWS
+            return resolve(request.path_info).view_name
         except Resolver404:
-            return False
+            return ''

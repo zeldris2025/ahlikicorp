@@ -79,7 +79,9 @@ class AdminMFATests(TestCase):
         self.assertFalse(TOTPDevice.objects.exists())
         self.assertHeld()
 
-        response = self.client.post(SETUP, {'code': code_for(key), 'next': '/manage/'})
+        # Kept, as working it out again later could give the next, unused code.
+        setup_code = code_for(key)
+        response = self.client.post(SETUP, {'code': setup_code, 'next': '/manage/'})
         self.assertContains(response, 'href="/manage/"')
         codes = response.context['codes']
         self.assertEqual(len(set(codes)), 10)
@@ -88,7 +90,7 @@ class AdminMFATests(TestCase):
         # The set-up code is spent; a recovery code signs in on another browser.
         self.client = Client()
         self.sign_in()
-        self.client.post(VERIFY, {'code': code_for(key)})
+        self.client.post(VERIFY, {'code': setup_code})
         self.assertHeld()
         self.assertRedirects(self.client.post(VERIFY, {'code': codes[0].upper()}), '/',
                              fetch_redirect_response=False)

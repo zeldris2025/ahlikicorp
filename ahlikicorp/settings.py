@@ -272,6 +272,9 @@ LOGOUT_REDIRECT_URL = 'core:home'
 # Signed-in users are signed out after this long without touching the site, and
 # when they close the browser. See core.middleware.IdleSignOutMiddleware.
 SESSION_IDLE_SECONDS = int(os.getenv('SESSION_IDLE_SECONDS', '180'))
+# Longer while an admin sets up two-step verification: they are busy on their
+# phone, and signing them out would lose the QR code or the recovery codes.
+MFA_SETUP_IDLE_SECONDS = max(15 * 60, SESSION_IDLE_SECONDS)
 
 EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
 EMAIL_HOST = os.getenv('EMAIL_HOST', '')
