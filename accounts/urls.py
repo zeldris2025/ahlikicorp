@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path, reverse_lazy
 
-from . import views
+from . import mfa_views, views
 
 app_name = 'accounts'
 
@@ -10,6 +10,9 @@ urlpatterns = [
     path('register/', views.register_view, name='register'),
     path('register/submitted/', views.register_submitted_view, name='register_submitted'),
     path('logout/', views.logout_view, name='logout'),
+    # The second sign-in step, for administrators only.
+    path('two-step/', mfa_views.verify_view, name='mfa_verify'),
+    path('two-step/setup/', mfa_views.setup_view, name='mfa_setup'),
     path('profile/', views.profile_view, name='profile'),
 
     # Approved accounts are issued a generated password, so changing it has to

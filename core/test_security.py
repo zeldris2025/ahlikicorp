@@ -10,6 +10,7 @@ from django.test import RequestFactory, TestCase, override_settings
 from django.urls import reverse
 
 from accounts.models import CustomerApplication
+from accounts.tests import login_verified
 from core.client_ip import client_ip
 from products.models import Brand, Category, Product
 from quotes.models import Quote, QuoteItem
@@ -110,7 +111,7 @@ class SecurityTests(TestCase):
             self.client.force_login(self.alice)
             self.assertEqual(self.client.get(url).status_code, 403)
             admin = User.objects.create_superuser('root', 'r@example.com', 'pw-long-enough-1')
-            self.client.force_login(admin)
+            login_verified(self.client, admin)
             response = self.client.get(url)
             self.assertEqual(response.status_code, 200)
             self.assertEqual(b''.join(response.streaming_content), b'%PDF-1.4 secret')

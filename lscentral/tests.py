@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 
 from django.test import TestCase, override_settings
 
+from accounts.tests import login_verified
 from products.models import Brand, Product
 
 from . import client, scheduler, sync
@@ -240,7 +241,7 @@ class SyncTests(TestCase):
         prices.side_effect = lambda *a: ([price('A3', '20.00')] if a else
                                          [price('A1', '12.00'), price('A2', '3.50', unit='BAG')])
         admin = User.objects.create_superuser('admin', 'a@example.com', 'pw')
-        self.client.force_login(admin)
+        login_verified(self.client, admin)
         response = self.client.post(reverse('admin:lscentral_syncstate_sync_now'))
         run = SyncRun.objects.get()
         self.assertRedirects(response, reverse('admin:lscentral_syncrun_change', args=[run.pk]))

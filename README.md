@@ -210,6 +210,7 @@ docker-compose --env-file .env.docker up -d
 - XSS protection via template escaping
 - Secure headers (HSTS, X-Frame-Options, etc.)
 - Permission-based access control (finance/admin views)
+- Two-step verification (authenticator app) required for administrators; see [DEPLOY_AZURE.md](DEPLOY_AZURE.md)
 
 ## Performance
 

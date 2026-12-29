@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block title %}Save your recovery codes | Ah Liki{% endblock %}
+
+{% block content %}
+<section class="max-w-lg mx-auto px-4 py-16">
+    <h1 class="section-heading mb-2">Save your recovery codes</h1>
+    <p class="text-sm text-gray-600 mb-6">
+        Two-step verification is on. If you lose your phone, each of these codes signs you in once in place of the app.
+        Print them or keep them in a password manager. <strong>They won't be shown again.</strong>
+    </p>
+    <div class="bg-white border border-gray-200 rounded-xl p-7 shadow-sm">
+        <ul class="grid grid-cols-2 gap-3 mb-6" style="font-family:monospace;font-size:1.1rem">
+            {% for code in codes %}<li>{{ code }}</li>{% endfor %}
+        </ul>
+        <a class="btn-primary" href="{{ continue_url }}">I've saved them, continue</a>
+    </div>
+</section>
+{% endblock %}

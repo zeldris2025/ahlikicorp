@@ -118,6 +118,11 @@ INSTALLED_APPS = [
     'crispy_forms',
     'crispy_bootstrap5',
     'django_filters',
+    # Two-step sign-in for admins. Listed before accounts so their permissions
+    # exist when accounts.signals hands every permission to the Admin group.
+    'django_otp',
+    'django_otp.plugins.otp_totp',
+    'django_otp.plugins.otp_static',
     'accounts',
     'core',
     'products',
@@ -135,6 +140,9 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    # Admins need a second sign-in step; see accounts/mfa.py.
+    'django_otp.middleware.OTPMiddleware',
+    'accounts.middleware.AdminMFAMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -193,6 +201,11 @@ if DATABASES['default'].get('ENGINE') == 'django.db.backends.sqlite3':
 
 # Limits wrong-password attempts on the login page and Django Admin.
 AUTHENTICATION_BACKENDS = ['accounts.backends.ThrottledModelBackend']
+
+# Two-step sign-in for admins: the name shown in their authenticator app, and
+# keep the secret keys and recovery codes out of Django Admin.
+OTP_TOTP_ISSUER = 'Ah Liki'
+OTP_ADMIN_HIDE_SENSITIVE_DATA = True
 
 AUTH_PASSWORD_VALIDATORS = [
     {
@@ -320,6 +333,11 @@ else:
     CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}}
 
 REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'rest_framework.authentication.SessionAuthentication',
+        # Not for admins: a password alone would skip their second step.
+        'accounts.authentication.NonAdminBasicAuthentication',
+    ],
     'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticatedOrReadOnly'],
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 24,

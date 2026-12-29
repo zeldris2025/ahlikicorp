@@ -220,6 +220,9 @@
                     <div class="site-menu" x-show="open" x-transition.opacity @click.outside="open = false" x-cloak>
                         <a href="{% url 'accounts:profile' %}" class="site-menu-link">My Profile</a>
                         <a href="{% url 'accounts:password_change' %}" class="site-menu-link">Change Password</a>
+                        {% if is_admin or user.is_staff %}
+                            <a href="{% url 'accounts:mfa_setup' %}" class="site-menu-link">Two-step verification</a>
+                        {% endif %}
                         {% if can_answer_chats %}
                             <a href="{% url 'chat:inbox' %}" class="site-menu-link">Chat Inbox</a>
                         {% endif %}
@@ -301,6 +304,9 @@
 
         {% if user.is_authenticated %}
             <a href="{% url 'accounts:profile' %}" class="site-drawer-link">My Profile</a>
+            {% if is_admin or user.is_staff %}
+                <a href="{% url 'accounts:mfa_setup' %}" class="site-drawer-link">Two-step verification</a>
+            {% endif %}
             {% if can_answer_chats %}
                 <a href="{% url 'chat:inbox' %}" class="site-drawer-link">Chat Inbox</a>
             {% endif %}

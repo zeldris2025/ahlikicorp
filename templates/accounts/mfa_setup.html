@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+{% block title %}Set up two-step verification | Ah Liki{% endblock %}
+
+{% block content %}
+<section class="max-w-lg mx-auto px-4 py-16">
+    <h1 class="section-heading mb-2">{% if replacing %}Move to a new phone{% else %}Set up two-step verification{% endif %}</h1>
+    <p class="text-sm text-gray-600 mb-6">
+        {% if replacing %}
+            Two-step verification is on. Complete these steps to use a different phone or get new recovery codes. Your
+            current app and recovery codes keep working until you finish.
+        {% else %}
+            Administrator accounts need a code from your phone as well as a password. You only set this up once.
+        {% endif %}
+    </p>
+
+    <div class="bg-white border border-gray-200 rounded-xl p-7 shadow-sm space-y-5">
+        <p><strong>1.</strong> Install an authenticator app, such as Google Authenticator or Microsoft Authenticator.</p>
+        <div>
+            <p><strong>2.</strong> In the app, add an account and scan this code.</p>
+            <div class="my-4" role="img" aria-label="QR code for your authenticator app">{{ qr_code }}</div>
+            <p class="text-sm text-gray-600">
+                Can't scan it? Enter this key in the app instead:<br>
+                <code style="overflow-wrap:anywhere">{{ manual_key }}</code>
+            </p>
+        </div>
+        <form method="post" class="space-y-5">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ next }}">
+            <div>
+                <label for="code" class="block mb-2"><strong>3.</strong> Enter the 6-digit code the app shows.</label>
+                <input id="code" name="code" type="text" inputmode="numeric" required autocomplete="one-time-code" maxlength="10"
+                       {% if error %}autofocus aria-invalid="true" aria-describedby="code-error"{% endif %}
+                       class="w-full px-4 py-3 border rounded-lg">
+                {% if error %}<p id="code-error" role="alert" class="text-red-700 text-sm font-semibold mt-2">{{ error }}</p>{% endif %}
+            </div>
+            <button class="btn-primary" type="submit">{% if replacing %}Use this phone{% else %}Turn on{% endif %}</button>
+        </form>
+    </div>
+    {% if not replacing %}
+        <p class="text-sm mt-5"><a class="text-teal-700 font-semibold" href="{% url 'accounts:logout' %}">Sign out</a></p>
+    {% endif %}
+</section>
+{% endblock %}

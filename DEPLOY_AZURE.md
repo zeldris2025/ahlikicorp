@@ -89,6 +89,27 @@ written to the Log stream as a `[ls-central]` line. The status page also
 says when the next batch is due. Running more than one instance is safe: they
 share one schedule, so it is still one batch every 10 minutes.
 
+## Two-step verification for admins
+
+Administrators (superusers, the `Admin` group, and anyone with Django Admin
+access) need a code from an authenticator app as well as their password.
+Finance, sales and customer accounts are not affected. There is nothing to
+configure: each admin is taken through set-up the next time they open the site,
+and gets 10 single-use recovery codes to keep.
+
+Do the set-up for **every** admin account soon after deploying. Until an account
+is set up, anyone who has its password could set it up first.
+
+- **New phone:** account menu → *Two-step verification*.
+- **Lost phone:** sign in with a recovery code.
+- **Lost phone and recovery codes:** from the SSH console, run
+  `cd /home/site/wwwroot && python manage.py reset_mfa <username>`. The admin
+  sets it up again at the next sign-in. Another admin can do the same in Django
+  Admin by deleting that person's *TOTP device* and *Static device*.
+
+The keys are never included in *Import / export data*, so admins set up
+two-step verification separately on each copy of the site.
+
 ## Scaling up later
 
 SQLite is fine for a modest site, but it runs with one Gunicorn worker on

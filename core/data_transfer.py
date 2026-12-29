@@ -34,8 +34,9 @@ FORMAT_VERSION = 1
 MAX_UPLOAD_BYTES = 300 * 1024 * 1024
 
 # Rebuilt by `migrate` on every site, or meaningless outside the site that
-# made them, so they are never carried across.
-ALWAYS_EXCLUDED = ['contenttypes', 'auth.permission', 'sessions', 'admin.logentry']
+# made them, so they are never carried across. Nor are the admins' two-step
+# sign-in keys and recovery codes: they are secrets, set up again on each site.
+ALWAYS_EXCLUDED = ['contenttypes', 'auth.permission', 'sessions', 'admin.logentry', 'otp_totp', 'otp_static']
 PRODUCT_MODELS = ['products.Product', 'products.ProductImage', 'products.Category']
 
 # Accounts created by `seed_data` with passwords that are written in the
