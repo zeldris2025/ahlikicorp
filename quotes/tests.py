@@ -1,20 +1,24 @@
 from unittest.mock import patch
 
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from django.template.loader import render_to_string
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from core.test_security import PLAIN_STATIC
 from products.models import Brand, Category, Product
 
 from .models import Quote, QuoteItem
 
 
+@override_settings(STORAGES=PLAIN_STATIC)
 class QuoteRequestTests(TestCase):
 	@patch('quotes.views.notify_finance_team')
 	@patch('quotes.views.send_quote_confirmation_email')
 	def test_authenticated_request_keeps_customer(self, confirmation_email, finance_email):
 		user = User.objects.create_user('customer@example.com', 'customer@example.com', 'password')
+		# Only approved trade accounts may request a quote.
+		user.groups.add(Group.objects.get_or_create(name='Customers')[0])
 		self.client.force_login(user)
 
 		response = self.client.post(reverse('quotes:create'), {
